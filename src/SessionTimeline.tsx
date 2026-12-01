@@ -1,0 +1,175 @@
+import { Fragment, useState } from "react";
+import { Link } from "react-router-dom";
+import { blocks, slotText } from "./model";
+import type { Session } from "./model";
+import { useStore } from "./store";
+import { AssignmentEditor } from "./AssignmentEditor";
+import { Button, Modal, SessionInfo } from "./components";
+
+export function SessionTimeline({ sessions }: { sessions: Session[] }) {
+  const { state, role, coachId } = useStore();
+  const assistant = role === "Assistant Coach";
+  const [programmeId, setProgrammeId] = useState("");
+  const ordered = [...sessions].sort((a, b) => a.start.localeCompare(b.start));
+  const programme = ordered.find((s) => s.id === programmeId) ?? ordered[0];
+  const [editing, setEditing] = useState<string | null>(null);
+  const selected = sessions.find((s) => s.id === editing);
+  return (
+    <div className="session-timeline">
+      <p className="small muted">
+        Singapore time · Grey: available · Green: assigned
+      </p>
+      {sessions.length > 1 && (
+        <label>
+          Programme
+          <select
+            value={programme?.id ?? ""}
+            onChange={(e) => {
+              setProgrammeId(e.target.value);
+              setEditing(null);
+            }}
+          >
+            {ordered.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.start}
+                {"\u2013"}
+                {s.end} {"\u00b7"} {s.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {(programme ? [programme] : []).map((session) => {
+        const slots = blocks(session);
+        const assignments = state.assignments.filter(
+          (a) => a.sessionId === session.id && !a.cancelled,
+        );
+        return (
+          <section key={session.id} aria-label={`${session.title} timeline`}>
+            <h3>{session.title}</h3>
+            <p className="small muted">
+              {session.venue} · Head coach:{" "}
+              {session.headCoachName || "Not assigned"}
+            </p>
+            <ol className="timeline-blocks">
+              {slots.map((slot, index) => {
+                const assigned = (id: string) =>
+                  assignments
+                    .filter((a) => a.coachId === id)
+                    .flatMap((a) => a.slots)
+                    .filter((b) => b.start < slot.end && b.end > slot.start);
+                const coaches = state.coaches.filter(
+                  (c) =>
+                    (!assistant || c.id === coachId) &&
+                    (assigned(c.id).length ||
+                      (state.availability[c.id]?.includes(session.date) &&
+                        !!state.availabilitySubmissions?.[c.id]?.[
+                          session.date.slice(0, 7)
+                        ] &&
+                        (
+                          state.availabilitySlots?.[c.id]?.[session.id] ??
+                          slots.map((b) => b.start)
+                        ).includes(slot.start))),
+                );
+                return (
+                  <Fragment key={slot.start}>
+                    <li className="timeline-row">
+                      <div className="timeline-time">
+                        <time>{slot.start}</time>
+                        <time>{slot.end}</time>
+                      </div>
+                      <div className="timeline-slot">
+                        <strong>
+                          {
+                            state.coaches.filter((c) => assigned(c.id).length)
+                              .length
+                          }
+                          /{session.needed} assigned
+                        </strong>
+                        {!coaches.length && (
+                          <p className="small muted">
+                            {assistant
+                              ? "You have not submitted availability for this slot."
+                              : "No availability submitted."}
+                          </p>
+                        )}
+                        <ul className="timeline-coaches">
+                          {coaches.map((coach) => {
+                            const worked = assigned(coach.id).map((b) => ({
+                              start:
+                                b.start < slot.start ? slot.start : b.start,
+                              end: b.end > slot.end ? slot.end : b.end,
+                            }));
+                            return (
+                              <li
+                                key={coach.id}
+                                className={
+                                  worked.length
+                                    ? "timeline-assigned"
+                                    : "timeline-available"
+                                }
+                              >
+                                <span>{coach.name}</span>
+                                <small>
+                                  {worked.length
+                                    ? `Assigned · ${slotText(worked)}`
+                                    : "Available · Not assigned"}
+                                </small>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    </li>
+                    {index < slots.length - 1 && (
+                      <li className="timeline-row timeline-break">
+                        <div aria-hidden="true" />
+                        <span>15-minute break</span>
+                      </li>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </ol>
+            {role === "Admin" ? (
+              <Link className="button primary" to="/reports">
+                View reports
+              </Link>
+            ) : !assistant ? (
+              <div className="actions">
+                <Button onClick={() => setEditing(session.id)}>
+                  Update assignments
+                </Button>
+                <Link
+                  className="button primary"
+                  to={`/attendance/${session.id}`}
+                >
+                  Take attendance
+                </Link>
+              </div>
+            ) : (
+              <Link
+                className="button primary"
+                to={`${assignments.some((a) => a.coachId === coachId) ? "/sessions" : "/programmes"}?session=${encodeURIComponent(session.id)}`}
+              >
+                {assignments.some((a) => a.coachId === coachId)
+                  ? "View my session"
+                  : "View programme"}
+              </Link>
+            )}
+          </section>
+        );
+      })}
+      {selected && (
+        <Modal title="Update assignments" onClose={() => setEditing(null)}>
+          <SessionInfo session={selected} />
+          <AssignmentEditor
+            key={selected.id}
+            session={selected}
+            onClose={() => setEditing(null)}
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}

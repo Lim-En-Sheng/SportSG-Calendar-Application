@@ -1,4 +1,5 @@
-import { AssignmentEditor } from "./AssignmentEditor";
+import { isCurrentHeadCoach } from "./headCoaches";
+import { SessionTimeline } from "./SessionTimeline";
 import { useState } from "react";
 import {
   addDays,
@@ -36,8 +37,6 @@ export function Calendar() {
     startOfMonth(parseISO(now.slice(0, 10))),
   );
   const [selected, setSelected] = useState(() => now.slice(0, 10));
-  const [sessionId, setSessionId] = useState("");
-  const [editing, setEditing] = useState(false);
   const available = state.availability[coachId] ?? [];
   const [slotDate, setSlotDate] = useState<string | null>(null);
   const slotChoices = state.availabilitySlots?.[coachId] ?? {};
@@ -84,10 +83,32 @@ export function Calendar() {
   const days = [];
   for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
   const sessions = state.sessions.filter((s) => s.date === selected);
-  const session = sessions.find((s) => s.id === sessionId) ?? sessions[0];
-  const assigned = state.assignments.filter(
-    (a) => !a.cancelled && a.sessionId === session?.id,
-  );
+  const session = sessions[0];
+  const myDates = [
+    ...new Set(
+      state.sessions
+        .filter(
+          (s) =>
+            state.assignments.some(
+              (a) =>
+                a.sessionId === s.id && a.coachId === coachId && !a.cancelled,
+            ) ||
+            (state.availability[coachId]?.includes(s.date) &&
+              !!state.availabilitySubmissions?.[coachId]?.[
+                s.date.slice(0, 7)
+              ] &&
+              (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 1) > 0),
+        )
+        .map((s) => s.date),
+    ),
+  ].sort();
+  const previousDate = myDates.filter((date) => date < selected).at(-1);
+  const nextDate = myDates.find((date) => date > selected);
+  function browseDate(date?: string) {
+    if (!date) return;
+    setSelected(date);
+    setMonth(startOfMonth(parseISO(date)));
+  }
   const assistant = role === "Assistant Coach";
   const head = role === "Head Coach";
   function choose(date: string) {
@@ -97,15 +118,11 @@ export function Calendar() {
     )
       return;
     setSelected(date);
-    setSessionId("");
-    setEditing(false);
     if (
       assistant &&
       state.sessions.some((s) => s.date === date && !isAssigned(s.id))
     )
       setSlotDate(date);
-    else if (assistant && hasAssignment(date))
-      navigate("/sessions?date=" + date);
   }
   return (
     <>
@@ -218,12 +235,15 @@ export function Calendar() {
           </div>
           <div className="legend">
             {[
-              ["PendingDeployment", "Pending deployment"],
-              ["PendingChange", "Pending change"],
-              ["AssignedSession", "Assigned session"],
+              ["pending", "Pending deployment"],
+              ["change", "Pending change"],
+              ["assigned", "Assigned session"],
             ].map(([file, title]) => (
               <span key={file}>
-                <img src={`/figma/imgColour${file}.svg`} alt="" />
+                <i
+                  className={`legend-swatch legend-${file}`}
+                  aria-hidden="true"
+                />
                 {title}
               </span>
             ))}
@@ -255,63 +275,38 @@ export function Calendar() {
                 </h3>
                 <p className="small">
                   {pendingSessions.length}{" "}
-                  {pendingSessions.length === 1 ? "programme" : "programmes"} pending
-                  deployment. Submit availability directly from each date.
+                  {pendingSessions.length === 1 ? "programme" : "programmes"}{" "}
+                  pending deployment. Submit availability directly from each
+                  date.
                 </p>
               </div>
-              <h3>My assigned sessions</h3>
-              {state.assignments
-                .filter(
-                  (a) =>
-                    !a.cancelled &&
-                    a.coachId === coachId &&
-                    state.sessions
-                      .find((s) => s.id === a.sessionId)!
-                      .date.startsWith(format(month, "yyyy-MM")),
-                )
-                .map((a) => (
-                  <div className="mini-session" key={a.id}>
-                    <Link
-                      className="text-link"
-                      to={`/sessions?session=${encodeURIComponent(a.sessionId)}`}
-                    >
-                      {state.sessions.find((s) => s.id === a.sessionId)!.title}
-                    </Link>
-                    <p>
-                      {state.sessions.find((s) => s.id === a.sessionId)!.date} ·{" "}
-                      {slotText(a.slots)}
-                    </p>
-                  </div>
-                ))}
+              <div className="timeline-date-navigation">
+                <Button
+                  variant="secondary"
+                  aria-label="Previous availability or assigned date"
+                  disabled={!previousDate}
+                  onClick={() => browseDate(previousDate)}
+                >
+                  {"\u2039"}
+                </Button>
+                <h2>{format(parseISO(selected), "EEEE, d MMMM yyyy")}</h2>
+                <Button
+                  variant="secondary"
+                  aria-label="Next availability or assigned date"
+                  disabled={!nextDate}
+                  onClick={() => browseDate(nextDate)}
+                >
+                  {"\u203a"}
+                </Button>
+              </div>
+              {sessions.length ? (
+                <SessionTimeline key={selected} sessions={sessions} />
+              ) : (
+                <p className="muted">No programmes on this date.</p>
+              )}
               <Link className="text-link" to="/sessions">
                 View my sessions
               </Link>
-              {submitted && (
-                <>
-                  <h3>My pending sessions</h3>
-                  {pendingSessions.length ? (
-                    pendingSessions.map((s) => (
-                      <div className="mini-session" key={s.id}>
-                        <Link
-                          className="text-link"
-                          to={`/programmes?session=${encodeURIComponent(s.id)}`}
-                        >
-                          {s.title}
-                        </Link>
-                        <p>
-                          {format(parseISO(s.date), "EEE, d MMM")} · {s.start}–
-                          {s.end}
-                        </p>
-                        <p>{s.venue}</p>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="small muted">
-                      No pending sessions for this month.
-                    </p>
-                  )}
-                </>
-              )}
               <h3>My change requests</h3>
               {state.requests
                 .filter(
@@ -337,7 +332,7 @@ export function Calendar() {
                         {programme.title}
                       </Button>
                       <p>
-                        {programme.date} ?{" "}
+                        {programme.date} {"\u00b7"}{" "}
                         {slotText(r.requestedSlots ?? a?.slots)}
                       </p>
                       <Badge>Pending</Badge>
@@ -362,84 +357,7 @@ export function Calendar() {
                   )}
                 </div>
               ) : (
-                <>
-                  {sessions.length > 1 && (
-                    <label>
-                      Programme
-                      <select
-                        value={session.id}
-                        onChange={(e) => {
-                          setSessionId(e.target.value);
-                          setEditing(false);
-                        }}
-                      >
-                        {sessions.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  <SessionInfo session={session} />
-                  {editing ? (
-                    <AssignmentEditor
-                      key={session.id}
-                      session={session}
-                      onClose={() => setEditing(false)}
-                    />
-                  ) : (
-                    <>
-                      <h3>
-                        Assigned coaches{" "}
-                        <span className="count">
-                          {assigned.length} coaches · {session.needed} needed
-                          per timeslot
-                        </span>
-                      </h3>
-                      <ol className="coach-list">
-                        {assigned.map((a) => (
-                          <li key={a.id}>
-                            <div className="assigned-coach-row">
-                              <span>
-                                {
-                                  state.coaches.find((c) => c.id === a.coachId)
-                                    ?.name
-                                }
-                              </span>
-                              <small>{slotText(a.slots)}</small>
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                      {!assigned.length && (
-                        <p className="muted">No coaches assigned yet.</p>
-                      )}
-                      {head && (
-                        <>
-                          <Button
-                            onClick={() => {
-                              setEditing(true);
-                            }}
-                          >
-                            Update assignments
-                          </Button>
-                          <Link
-                            className="button primary"
-                            to={`/attendance/${session.id}`}
-                          >
-                            Take attendance
-                          </Link>
-                        </>
-                      )}
-                      {role === "Admin" && (
-                        <Link className="button primary" to="/reports">
-                          View reports
-                        </Link>
-                      )}
-                    </>
-                  )}
-                </>
+                <SessionTimeline key={selected} sessions={sessions} />
               )}
             </>
           )}
@@ -637,7 +555,7 @@ export function Sessions() {
   );
   const mine =
     role === "Head Coach"
-      ? state.sessions
+      ? state.sessions.filter((s) => isCurrentHeadCoach(s.headCoachName))
       : state.sessions.filter(
           (s) =>
             state.assignments.some(
@@ -654,6 +572,7 @@ export function Sessions() {
       .flatMap((a) => a.slots)
       .sort((a, b) => a.start.localeCompare(b.start));
   const hasActiveAssignment = (session: Session) =>
+    (role === "Head Coach" && isCurrentHeadCoach(session.headCoachName)) ||
     state.assignments.some(
       (a) =>
         a.sessionId === session.id &&
@@ -697,7 +616,7 @@ export function Sessions() {
   return (
     <>
       <Heading
-        title="My sessions"
+        title={role === "Head Coach" ? "My programmes" : "My sessions"}
         subtitle="Manage upcoming sessions and revisit your coaching history."
       />
       {role === "Assistant Coach" && (
@@ -711,7 +630,10 @@ export function Sessions() {
         </Button>
       )}
       <div className="tabs">
-        {["Assigned", "Pending", "Completed", "Cancelled"].map((t) => (
+        {(role === "Head Coach"
+          ? ["Assigned", "Completed", "Cancelled"]
+          : ["Assigned", "Pending", "Completed", "Cancelled"]
+        ).map((t) => (
           <Button
             variant={tab === t ? "primary" : "secondary"}
             key={t}

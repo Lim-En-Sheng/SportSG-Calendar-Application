@@ -26,6 +26,7 @@ export function Timesheet() {
   const [review, setReview] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [explanation, setExplanation] = useState("");
+  const [reasonStep, setReasonStep] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const mine = state.assignments.filter(
@@ -57,7 +58,14 @@ export function Timesheet() {
   const open = (id: string) => {
     const assignment = state.assignments.find((a) => a.id === id)!;
     setReview(id);
-    setSlots(structuredClone(state.drafts[id]?.slots ?? assignment.slots));
+    setSlots(
+      structuredClone(
+        state.drafts[id]?.slots ??
+          rows.find((r) => r.id === id)?.head ??
+          assignment.slots,
+      ),
+    );
+    setReasonStep(false);
     setExplanation(state.drafts[id]?.explanation ?? "");
     setConfirmed(false);
     setError("");
@@ -102,7 +110,12 @@ export function Timesheet() {
         <h3>
           {completed.length} completed sessions ·{" "}
           {hours(
-            completed.flatMap((a) => state.drafts[a.id]?.slots ?? a.slots),
+            completed.flatMap(
+              (a) =>
+                state.drafts[a.id]?.slots ??
+                rows.find((r) => r.id === a.id)?.head ??
+                a.slots,
+            ),
           )}{" "}
           hours worked · {verified} of {completed.length} verified
         </h3>
@@ -134,9 +147,22 @@ export function Timesheet() {
                       <p>{s.title}</p>
                       <small>{s.venue}</small>
                     </td>
-                    <td>{slotText(draft?.slots ?? a.slots)}</td>
                     <td>
-                      <strong>{hours(draft?.slots ?? a.slots)} h</strong>
+                      {slotText(
+                        draft?.slots ??
+                          rows.find((r) => r.id === a.id)?.head ??
+                          a.slots,
+                      )}
+                    </td>
+                    <td>
+                      <strong>
+                        {hours(
+                          draft?.slots ??
+                            rows.find((r) => r.id === a.id)?.head ??
+                            a.slots,
+                        )}{" "}
+                        h
+                      </strong>
                     </td>
                     <td>
                       <Badge tone={draft?.verifiedAt ? "success" : "warning"}>
@@ -233,12 +259,16 @@ export function Timesheet() {
                 setError(problem);
                 return;
               }
-              if (
-                !confirmed ||
-                (discrepancy && !explanation.trim()) ||
-                !canVerify(session, now)
-              )
+              if (!confirmed || !canVerify(session, now)) return;
+              if (discrepancy && !reasonStep) {
+                setReasonStep(true);
+                setError("");
                 return;
+              }
+              if (discrepancy && !explanation.trim()) {
+                setError("Please explain why your attended timeslots differ.");
+                return;
+              }
               if (
                 !(await commit(
                   "Worked hours verified",
@@ -246,7 +276,7 @@ export function Timesheet() {
                   (s) => {
                     s.drafts[review] = {
                       slots,
-                      explanation,
+                      explanation: discrepancy ? explanation.trim() : "",
                       verifiedAt: new Date().toISOString(),
                     };
                   },
@@ -259,14 +289,19 @@ export function Timesheet() {
             <h3>My actual worked time</h3>
             <SlotsEditor
               value={slots}
-              onChange={setSlots}
+              onChange={(next) => {
+                setSlots(next);
+                setReasonStep(false);
+                setConfirmed(false);
+                setError("");
+              }}
               min={session.start}
               max={session.end}
             />
             <p>
               <strong>Total: {hours(slots)} hours</strong>
             </p>
-            {discrepancy && (
+            {reasonStep && discrepancy && (
               <div className="notice warning">
                 <h3>Worked time differs from Head Coach attendance</h3>
                 <p>
@@ -275,15 +310,17 @@ export function Timesheet() {
                 </p>
               </div>
             )}
-            <label>
-              Explanation for different hours
-              {discrepancy ? " (required)" : " (optional)"}
-              <textarea
-                value={explanation}
-                onChange={(e) => setExplanation(e.target.value)}
-                required={discrepancy}
-              />
-            </label>
+            {reasonStep && discrepancy && (
+              <label>
+                Reason for different attended timeslots (required)
+                <textarea
+                  autoFocus
+                  value={explanation}
+                  onChange={(e) => setExplanation(e.target.value)}
+                  required
+                />
+              </label>
+            )}
             <label className="check-line">
               <input
                 type="checkbox"
@@ -303,9 +340,14 @@ export function Timesheet() {
               </Button>
               <Button
                 type="submit"
-                disabled={!confirmed || (discrepancy && !explanation.trim())}
+                disabled={
+                  !confirmed ||
+                  (reasonStep && discrepancy && !explanation.trim())
+                }
               >
-                Verify these hours
+                {reasonStep && discrepancy
+                  ? "Submit reason and verify"
+                  : "Verify these hours"}
               </Button>
             </div>
           </form>

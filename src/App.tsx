@@ -1,3 +1,4 @@
+import { CURRENT_HEAD_COACH } from "./headCoaches";
 import { cloudEnabled } from "./dataConfig";
 import { useState } from "react";
 import {
@@ -44,7 +45,7 @@ function Shell() {
     role === "Admin"
       ? "Admin"
       : role === "Head Coach"
-        ? "Maya Chen"
+        ? CURRENT_HEAD_COACH
         : state.coaches.find((c) => c.id === coachId)!.name;
   const initials = name
     .split(" ")
@@ -61,7 +62,11 @@ function Shell() {
         </NavLink>
         <nav aria-label="Primary navigation">
           <NavLink to="/calendar">Calendar</NavLink>
-          {role !== "Admin" && <NavLink to="/sessions">My sessions</NavLink>}
+          {role !== "Admin" && (
+            <NavLink to="/sessions">
+              {role === "Head Coach" ? "My programmes" : "My sessions"}
+            </NavLink>
+          )}
           <NavLink to="/programmes">Programmes</NavLink>
           {role !== "Assistant Coach" && (
             <NavLink to="/coaches">Coaches</NavLink>
@@ -143,9 +148,7 @@ function Shell() {
         <span>
           {cloudEnabled ? "Shared demo" : "Local prototype"} · {role} · Live
           Singapore time: {now.replace("T", " ")} (SGT) ·{" "}
-          {cloudEnabled
-            ? "Shared cloud data"
-            : "Data saved in this browser"}
+          {cloudEnabled ? "Shared cloud data" : "Data saved in this browser"}
         </span>
       </footer>
       {notice && (

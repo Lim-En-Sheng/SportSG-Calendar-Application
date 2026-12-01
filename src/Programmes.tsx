@@ -1,3 +1,4 @@
+import { HEAD_COACH_NAMES } from "./headCoaches";
 import { assignmentBlocks } from "./model";
 import {
   readProgrammeFile,
@@ -492,9 +493,10 @@ function ProgrammeEditor({
           </label>
           <datalist id="head-coach-names">
             {[
-              ...new Set(
-                state.sessions.map((s) => s.headCoachName).filter(Boolean),
-              ),
+              ...new Set([
+                ...HEAD_COACH_NAMES,
+                ...state.sessions.map((s) => s.headCoachName).filter(Boolean),
+              ]),
             ].map((name) => (
               <option key={name} value={name} />
             ))}

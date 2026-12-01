@@ -1331,3 +1331,105 @@ button.login-role:hover {
 .cloud-status small {
   margin-left: 12px;
 }
+.session-timeline {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.session-timeline section + section {
+  border-top: 1px solid #dce5df;
+  padding-top: 24px;
+}
+.timeline-blocks,
+.timeline-coaches {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.timeline-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+}
+.timeline-time {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #52645c;
+  padding: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.timeline-slot {
+  border-left: 3px solid #31765a;
+  border-radius: 0 10px 10px 0;
+  background: #f6f9f7;
+  padding: 14px;
+  min-width: 0;
+}
+.timeline-slot > strong {
+  font-size: 13px;
+}
+.timeline-coaches {
+  display: grid;
+  gap: 8px;
+}
+.timeline-coaches li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 7px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.timeline-coaches .timeline-available {
+  background: #e9eceb;
+  color: #59645f;
+}
+.timeline-coaches .timeline-assigned {
+  background: #dcefe1;
+  color: #18613c;
+}
+.timeline-break {
+  min-height: 54px;
+  align-items: center;
+  font-size: 12px;
+  color: #64716a;
+}
+.timeline-break > span {
+  border-left: 3px dashed #cbd5ce;
+  padding: 15px;
+}
+.legend-swatch {
+  display: inline-block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #0003;
+  border-radius: 4px;
+}
+.legend-pending {
+  background: var(--warning-tint);
+}
+.legend-change {
+  background: var(--soft-red);
+}
+.legend-assigned {
+  background: var(--success-tint);
+}
+.timeline-date-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.timeline-date-navigation h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+}
+.timeline-date-navigation button {
+  flex-shrink: 0;
+  font-size: 24px;
+  padding: 6px 12px;
+}

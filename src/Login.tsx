@@ -1,3 +1,4 @@
+import { CURRENT_HEAD_COACH } from "./headCoaches";
 import { cloudEnabled } from "./dataConfig";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -38,7 +39,7 @@ export function Login() {
             <option value="" disabled>
               Select a demo account
             </option>
-            <option value="head">Maya Chen (HC)</option>
+            <option value="head">{CURRENT_HEAD_COACH} (HC)</option>
             {state.coaches.map((coach) => (
               <option key={coach.id} value={coach.id}>
                 {coach.name} (AC)

@@ -152,9 +152,6 @@ test("assistant verifies, Admin resolves, final sheet verifies, CSV and Excel ex
     .getByRole("button", { name: "Review hours" })
     .click();
   await page
-    .getByLabel("Explanation for different hours (required)")
-    .fill("I stayed until noon to cover the final hour.");
-  await page
     .getByRole("checkbox", {
       name: "I confirm these are the hours I actually worked.",
     })
@@ -162,6 +159,8 @@ test("assistant verifies, Admin resolves, final sheet verifies, CSV and Excel ex
   await page
     .getByRole("button", { name: "Verify these hours", exact: true })
     .click();
+  await page.getByLabel("Reason for different attended timeslots (required)").fill("I stayed until noon to cover the final hour.");
+  await page.getByRole("button", {name:"Submit reason and verify",exact:true}).click();
   await page.getByRole("button", { name: "Send revised timesheet" }).click();
   await expect(
     page.getByText("Timesheet v2 sent", { exact: true }),
