@@ -20,6 +20,7 @@ import { Button, Modal } from "./components";
 import { StoreProvider, useStore } from "./store";
 import type { Role } from "./model";
 import { Login } from "./Login";
+import { ErrorBoundary } from "./components";
 import "./App.css";
 
 function Guard({ roles, children }: { roles: Role[]; children: ReactNode }) {
@@ -187,7 +188,9 @@ export default function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <StoreProvider>
-        <Shell />
+        <ErrorBoundary>
+          <Shell />
+        </ErrorBoundary>
       </StoreProvider>
     </BrowserRouter>
   );

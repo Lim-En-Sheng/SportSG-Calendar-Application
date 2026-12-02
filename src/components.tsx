@@ -1,7 +1,85 @@
-import { useEffect, useRef } from "react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useEffect, useRef, useState, Component } from "react";
+import type { ButtonHTMLAttributes, ErrorInfo, ReactNode } from "react";
 import { format, parseISO } from "date-fns";
 import type { Session, Slot } from "./model";
+
+export interface ErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+export class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, ErrorBoundaryState> {
+  constructor(props: { children: ReactNode; fallback?: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error("Error caught by ErrorBoundary:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      if (this.props.fallback) {
+        return this.props.fallback;
+      }
+      return <ErrorRecovery error={this.state.error} />;
+    }
+    return this.props.children;
+  }
+}
+
+function ErrorRecovery({ error }: { error: Error | null }) {
+  const [showDetails, setShowDetails] = useState(false);
+
+  const handleReload = () => {
+    window.location.reload();
+  };
+
+  const handleBackToCalendar = () => {
+    window.location.href = "/calendar";
+  };
+
+  return (
+    <div className="error-recovery" role="alert">
+      <div className="error-recovery-card">
+        <div className="error-icon" aria-hidden="true">
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+        </div>
+        <h2>Something went wrong</h2>
+        <p className="error-message">An unexpected error occurred. Your data is safe.</p>
+        {error && showDetails && (
+          <details className="error-details">
+            <summary>Show error details</summary>
+            <pre>{error.message}\n{error.stack}</pre>
+          </details>
+        )}
+        {error && (
+          <Button variant="link" className="toggle-details" onClick={() => setShowDetails(!showDetails)}>
+            {showDetails ? "Hide details" : "Show details"}
+          </Button>
+        )}
+        <div className="error-actions">
+          <Button variant="secondary" onClick={handleBackToCalendar} className="error-action-button">
+            Back to calendar
+          </Button>
+          <Button onClick={handleReload} className="error-action-button">
+            Reload app
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Button({
   variant = "primary",
   className = "",

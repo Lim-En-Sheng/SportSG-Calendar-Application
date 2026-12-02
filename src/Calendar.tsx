@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   addDays,
   addMonths,
+  addWeeks,
   endOfMonth,
   endOfWeek,
   format,
@@ -12,6 +13,7 @@ import {
   parseISO,
   startOfMonth,
   startOfWeek,
+  isSameDay,
 } from "date-fns";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Badge, Button, Heading, Modal, SessionInfo } from "./components";
@@ -37,21 +39,21 @@ export function Calendar() {
   const [month, setMonth] = useState(() =>
     startOfMonth(parseISO(now.slice(0, 10))),
   );
+  // Week view state for mobile: start of the week (Monday)
+  const [weekStart, setWeekStart] = useState(() => {
+    const today = parseISO(now.slice(0, 10));
+    return startOfWeek(today, { weekStartsOn: 1 });
+  });
   const [selected, setSelected] = useState(() => now.slice(0, 10));
+  const [availabilityDate, setAvailabilityDate] = useState<string | null>(null);
+  const [availabilitySessions, setAvailabilitySessions] = useState<Session[]>([]);
   const available = state.availability[coachId] ?? [];
-  const [slotDate, setSlotDate] = useState<string | null>(null);
-  const slotChoices = state.availabilitySlots?.[coachId] ?? {};
+  const assistant = role === "Assistant Coach";
+  const head = role === "Head Coach";
   const isAssigned = (id: string) =>
     state.assignments.some(
       (a) => !a.cancelled && a.coachId === coachId && a.sessionId === id,
     );
-  const monthKey = format(month, "yyyy-MM");
-  const submitted =
-    !!state.availabilitySubmissions?.[coachId]?.[monthKey] &&
-    (state.availability[coachId] ?? []).some((date) =>
-      date.startsWith(monthKey),
-    );
-  const savedDates = state.availability[coachId] ?? [];
   const hasAssignment = (date: string) =>
     state.assignments.some(
       (a) =>
@@ -59,59 +61,53 @@ export function Calendar() {
         a.coachId === coachId &&
         state.sessions.some((s) => s.id === a.sessionId && s.date === date),
     );
-  const monthAssigned = state.assignments.some(
-    (a) =>
-      !a.cancelled &&
-      a.coachId === coachId &&
-      state.sessions.some(
-        (s) => s.id === a.sessionId && s.date.startsWith(monthKey),
-      ),
-  );
-  const pendingSessions = submitted
-    ? state.sessions.filter(
-        (s) =>
-          s.date.startsWith(monthKey) &&
-          savedDates.includes(s.date) &&
-          (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 1) > 0 &&
-          !state.assignments.some(
-            (a) =>
-              !a.cancelled && a.sessionId === s.id && a.coachId === coachId,
-          ),
-      )
-    : [];
-  const start = startOfWeek(startOfMonth(month), { weekStartsOn: 1 }),
-    end = endOfWeek(endOfMonth(month), { weekStartsOn: 1 });
-  const days = [];
-  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  const monthKey = format(month, "yyyy-MM");
+
+  // Week view: 7 days starting from weekStart (Monday)
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const weekEnd = addDays(weekStart, 6);
+
+  // Month view: all days in the month grid
+  const monthStart = startOfWeek(startOfMonth(month), { weekStartsOn: 1 }),
+    monthEnd = endOfWeek(endOfMonth(month), { weekStartsOn: 1 });
+  const monthDays = [];
+  for (let d = monthStart; d <= monthEnd; d = addDays(d, 1)) monthDays.push(d);
+
   const sessions = state.sessions.filter((s) => s.date === selected);
   const session = sessions[0];
-  const myDates = [
+
+  // All dates in the current month that have sessions (for arrow navigation)
+  const monthSessionDates = [
     ...new Set(
       state.sessions
-        .filter(
-          (s) =>
-            state.assignments.some(
-              (a) =>
-                a.sessionId === s.id && a.coachId === coachId && !a.cancelled,
-            ) ||
-            (state.availability[coachId]?.includes(s.date) &&
-              !!state.availabilitySubmissions?.[coachId]?.[
-                s.date.slice(0, 7)
-              ] &&
-              (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 1) > 0),
-        )
+        .filter((s) => s.date.startsWith(monthKey))
         .map((s) => s.date),
     ),
   ].sort();
-  const previousDate = myDates.filter((date) => date < selected).at(-1);
-  const nextDate = myDates.find((date) => date > selected);
-  function browseDate(date?: string) {
-    if (!date) return;
-    setSelected(date);
-    setMonth(startOfMonth(parseISO(date)));
-  }
-  const assistant = role === "Assistant Coach";
-  const head = role === "Head Coach";
+
+  // For arrow navigation, use all session dates in the month
+  const previousDate = monthSessionDates.filter((date) => date < selected).at(-1);
+  const nextDate = monthSessionDates.find((date) => date > selected);
+
+  // Find next upcoming session for the user (for "Next session" button)
+  const todayStr = now.slice(0, 10);
+  const upcomingSessions = state.sessions
+    .filter((s) => {
+      const isFuture = s.date + "T" + s.end > now;
+      if (!isFuture) return false;
+      if (assistant) {
+        return state.assignments.some(
+          (a) => !a.cancelled && a.sessionId === s.id && a.coachId === coachId,
+        );
+      }
+      if (head) {
+        return isCurrentHeadCoach(s.headCoachName);
+      }
+      return true; // Admin sees all
+    })
+    .sort((a, b) => (a.date + "T" + a.start).localeCompare(b.date + "T" + b.start));
+  const nextUpcomingSession = upcomingSessions[0] || null;
+  const isTodaySelected = selected === todayStr;
   function choose(date: string) {
     if (
       !state.sessions.some((s) => s.date === date) ||
@@ -119,12 +115,27 @@ export function Calendar() {
     )
       return;
     setSelected(date);
-    if (
-      assistant &&
-      state.sessions.some((s) => s.date === date && !isAssigned(s.id))
-    )
-      setSlotDate(date);
   }
+  function browseDate(date?: string) {
+    if (!date) return;
+    setSelected(date);
+    const d = parseISO(date);
+    setMonth(startOfMonth(d));
+    setWeekStart(startOfWeek(d, { weekStartsOn: 1 }));
+  }
+
+  // Week navigation
+  const goToPrevWeek = () => setWeekStart((w) => addWeeks(w, -1));
+  const goToNextWeek = () => setWeekStart((w) => addWeeks(w, 1));
+  const goToTodayWeek = () => {
+    const today = parseISO(now.slice(0, 10));
+    setWeekStart(startOfWeek(today, { weekStartsOn: 1 }));
+    setSelected(now.slice(0, 10));
+  };
+
+  // Check if current week contains today
+  const today = parseISO(now.slice(0, 10));
+  const isCurrentWeek = today >= weekStart && today <= weekEnd;
   return (
     <>
       <Heading
@@ -144,7 +155,109 @@ export function Calendar() {
         }
       />
       <div className="calendar-layout">
-        <section className="card calendar-card">
+        {/* Mobile: Compact 7-day week view */}
+        <section className="card calendar-card mobile-week-view">
+          <div className="row between week-nav">
+            <Button
+              variant="secondary"
+              aria-label="Previous week"
+              onClick={goToPrevWeek}
+            >
+              ‹
+            </Button>
+            <div className="week-range" aria-live="polite">
+              <span className="week-range-text">
+                {format(weekStart, "d MMM")} – {format(weekEnd, "d MMM yyyy")}
+              </span>
+              {!isCurrentWeek && (
+                <Button variant="link" className="today-button" onClick={goToTodayWeek}>
+                  Today
+                </Button>
+              )}
+            </div>
+            <Button
+              variant="secondary"
+              aria-label="Next week"
+              onClick={goToNextWeek}
+            >
+              ›
+            </Button>
+          </div>
+          <div className="week-day-buttons" role="tablist" aria-label="Select a day">
+            {weekDays.map((day) => {
+              const key = format(day, "yyyy-MM-dd");
+              const events = state.sessions.filter((s) => s.date === key);
+              const isSelected = selected === key;
+              const isToday = isSameDay(day, today);
+              return (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-label={format(day, "EEEE, d MMMM yyyy")}
+                  className={`week-day-button ${isSelected ? "selected" : ""} ${isToday ? "today" : ""} ${events.length ? "has-events" : ""} ${key < now.slice(0, 10) ? "past" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending" : assistant && hasAssignment(key) ? "assigned" : assistant && available.includes(key) && !requestForDate(key, "Approved") ? "pending" : ""}`}
+                  onClick={() => choose(key)}
+                  disabled={!events.length || (assistant && key < now.slice(0, 10) && !hasAssignment(key))}
+                >
+                  <span className="week-day-name">{format(day, "EEE")}</span>
+                  <span className="week-day-number">{format(day, "d")}</span>
+                  {events.length > 0 && (
+                    <span className="week-day-event-count" aria-hidden="true">
+                      {events.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {selected && (
+            <div className="week-selected-sessions">
+              {state.sessions
+                .filter((s) => s.date === selected)
+                .map((s) => (
+                  <button
+                    key={s.id}
+                    className="week-session-link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (assistant) {
+                        setAvailabilityDate(selected);
+                        setAvailabilitySessions(
+                          state.sessions.filter((ses) => ses.date === selected && !isAssigned(ses.id)),
+                        );
+                      } else {
+                        navigate(
+                          `${assistant && isAssigned(s.id) ? "/sessions" : "/programmes"}?date=${selected}&session=${encodeURIComponent(s.id)}`,
+                        );
+                      }
+                    }}
+                  >
+                    {s.title}
+                  </button>
+                ))}
+            </div>
+          )}
+          <div className="week-legend">
+            {[
+              ["pending", "Pending"],
+              ["change", "Change req."],
+              ["assigned", "Assigned"],
+            ].map(([file, title]) => (
+              <span key={file} className="legend-item">
+                <i className={`legend-swatch legend-${file}`} aria-hidden="true" />
+                {title}
+              </span>
+            ))}
+          </div>
+          <p className="muted small week-hint">
+            {assistant
+              ? "Tap a date to submit availability."
+              : "Tap a date to view sessions."}
+          </p>
+        </section>
+
+        {/* Desktop: Full month calendar view */}
+        <section className="card calendar-card desktop-month-view">
           <div className="row between">
             <h2>{format(month, "MMMM yyyy")}</h2>
             <div className="row">
@@ -180,7 +293,7 @@ export function Calendar() {
             ))}
           </div>
           <div className="date-grid">
-            {days.map((day) => {
+            {monthDays.map((day) => {
               const key = format(day, "yyyy-MM-dd"),
                 events = state.sessions.filter((s) => s.date === key);
               return (
@@ -203,7 +316,7 @@ export function Calendar() {
                         ? available.includes(key) || hasAssignment(key)
                         : selected === key
                     }
-                    className={`day ${key < now.slice(0, 10) ? "past" : ""} ${!isSameMonth(day, month) ? "outside" : ""} ${!assistant && selected === key ? "selected" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending-date" : assistant && hasAssignment(key) ? "assigned-date" : assistant && available.includes(key) && !requestForDate(key, "Approved") ? "pending-date" : ""} ${!assistant && events.some((s) => state.assignments.some((a) => !a.cancelled && a.sessionId === s.id)) ? "deployed" : ""}`}
+                    className={`day ${key < now.slice(0, 10) ? "past" : ""} ${!isSameMonth(day, month) ? "outside" : ""} ${selected === key ? "selected" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending-date" : assistant && hasAssignment(key) ? "assigned-date" : assistant && available.includes(key) && !requestForDate(key, "Approved") ? "pending-date" : ""} ${!assistant && events.some((s) => state.assignments.some((a) => !a.cancelled && a.sessionId === s.id)) ? "deployed" : ""}`}
                     onDoubleClick={() => {
                       if (events.length)
                         navigate(
@@ -221,15 +334,27 @@ export function Calendar() {
                   </button>
                   <div className="calendar-event-links">
                     {events.map((s) => (
-                      <Link
+                      <button
                         className="day-event"
                         title={s.title}
                         key={s.id}
-                        to={`${assistant && isAssigned(s.id) ? "/sessions" : "/programmes"}?date=${key}&session=${encodeURIComponent(s.id)}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (assistant) {
+                            setAvailabilityDate(key);
+                            setAvailabilitySessions(
+                              state.sessions.filter((ses) => ses.date === key && !isAssigned(ses.id)),
+                            );
+                          } else {
+                            navigate(
+                              `${assistant && isAssigned(s.id) ? "/sessions" : "/programmes"}?date=${key}&session=${encodeURIComponent(s.id)}`,
+                            );
+                          }
+                        }}
                         onDoubleClick={(e) => e.stopPropagation()}
                       >
                         {s.title}
-                      </Link>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -253,7 +378,7 @@ export function Calendar() {
           </div>
           <p className="muted small">
             {assistant
-              ? "Click a programme date to submit or update its available time slots. Assigned sessions can be changed through My sessions."
+              ? "Click on a date to submit availability."
               : "Select a programme date to assign coaches."}
           </p>
         </section>
@@ -261,28 +386,6 @@ export function Calendar() {
           {assistant ? (
             <>
               <h2>{state.coaches.find((c) => c.id === coachId)?.name}</h2>
-              <p className="small muted">
-                Assistant coach · Basketball Academy
-              </p>
-              <div
-                className={`tint stack availability-summary ${monthAssigned ? "availability-assigned" : submitted ? "availability-pending" : ""}`}
-                aria-label={`Availability for ${format(month, "MMMM yyyy")}`}
-              >
-                <p className="small">{format(month, "MMMM yyyy")}</p>
-                <h3>
-                  {monthAssigned
-                    ? "Programmes assigned"
-                    : submitted
-                      ? "Pending deployment"
-                      : "Click on a date to submit availability"}
-                </h3>
-                <p className="small">
-                  {pendingSessions.length}{" "}
-                  {pendingSessions.length === 1 ? "programme" : "programmes"}{" "}
-                  pending deployment. Submit availability directly from each
-                  date.
-                </p>
-              </div>
               <div className="timeline-date-navigation">
                 <Button
                   variant="secondary"
@@ -290,7 +393,7 @@ export function Calendar() {
                   disabled={!previousDate}
                   onClick={() => browseDate(previousDate)}
                 >
-                  {"\u2039"}
+                  {"‹"}
                 </Button>
                 <h2>{format(parseISO(selected), "EEEE, d MMMM yyyy")}</h2>
                 <Button
@@ -299,13 +402,57 @@ export function Calendar() {
                   disabled={!nextDate}
                   onClick={() => browseDate(nextDate)}
                 >
-                  {"\u203a"}
+                  {"›"}
                 </Button>
               </div>
               {sessions.length ? (
                 <SessionTimeline key={selected} sessions={sessions} />
               ) : (
-                <p className="muted">No programmes on this date.</p>
+                <div className="empty">
+                  <p>
+                    {isTodaySelected
+                      ? "No programmes today."
+                      : "No programmes on this date."}
+                  </p>
+                  {!isTodaySelected && (
+                    <div className="empty-actions">
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setSelected(todayStr);
+                          setMonth(startOfMonth(parseISO(todayStr)));
+                          setWeekStart(startOfWeek(parseISO(todayStr), { weekStartsOn: 1 }));
+                        }}
+                      >
+                        Today
+                      </Button>
+                      {nextUpcomingSession && (
+                        <Button
+                          onClick={() => {
+                            setSelected(nextUpcomingSession.date);
+                            setMonth(startOfMonth(parseISO(nextUpcomingSession.date)));
+                            setWeekStart(startOfWeek(parseISO(nextUpcomingSession.date), { weekStartsOn: 1 }));
+                          }}
+                        >
+                          Next session: {nextUpcomingSession.title}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {isTodaySelected && nextUpcomingSession && nextUpcomingSession.date !== todayStr && (
+                    <div className="empty-actions">
+                      <Button
+                        onClick={() => {
+                          setSelected(nextUpcomingSession.date);
+                          setMonth(startOfMonth(parseISO(nextUpcomingSession.date)));
+                          setWeekStart(startOfWeek(parseISO(nextUpcomingSession.date), { weekStartsOn: 1 }));
+                        }}
+                      >
+                        Next session: {nextUpcomingSession.title}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               )}
               <Link className="text-link" to="/sessions">
                 View my sessions
@@ -335,7 +482,7 @@ export function Calendar() {
                         {programme.title}
                       </Button>
                       <p>
-                        {programme.date} {"\u00b7"}{" "}
+                        {programme.date} {"·"}{" "}
                         {slotText(r.requestedSlots ?? a?.slots)}
                       </p>
                       <Badge>Pending</Badge>
@@ -352,7 +499,49 @@ export function Calendar() {
               </h2>
               {!session ? (
                 <div className="empty">
-                  <p>No programmes on this date.</p>
+                  <p>
+                    {isTodaySelected
+                      ? "No programmes today."
+                      : "No programmes on this date."}
+                  </p>
+                  {!isTodaySelected && (
+                    <div className="empty-actions">
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setSelected(todayStr);
+                          setMonth(startOfMonth(parseISO(todayStr)));
+                          setWeekStart(startOfWeek(parseISO(todayStr), { weekStartsOn: 1 }));
+                        }}
+                      >
+                        Today
+                      </Button>
+                      {nextUpcomingSession && (
+                        <Button
+                          onClick={() => {
+                            setSelected(nextUpcomingSession.date);
+                            setMonth(startOfMonth(parseISO(nextUpcomingSession.date)));
+                            setWeekStart(startOfWeek(parseISO(nextUpcomingSession.date), { weekStartsOn: 1 }));
+                          }}
+                        >
+                          Next session: {nextUpcomingSession.title}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {isTodaySelected && nextUpcomingSession && nextUpcomingSession.date !== todayStr && (
+                    <div className="empty-actions">
+                      <Button
+                        onClick={() => {
+                          setSelected(nextUpcomingSession.date);
+                          setMonth(startOfMonth(parseISO(nextUpcomingSession.date)));
+                          setWeekStart(startOfWeek(parseISO(nextUpcomingSession.date), { weekStartsOn: 1 }));
+                        }}
+                      >
+                        Next session: {nextUpcomingSession.title}
+                      </Button>
+                    </div>
+                  )}
                   {role === "Admin" && (
                     <Link className="button primary" to="/programmes/new">
                       Add programme
@@ -360,7 +549,11 @@ export function Calendar() {
                   )}
                 </div>
               ) : (
-                <SessionTimeline key={selected} sessions={sessions} />
+                <div className="session-cards">
+                  {sessions.map((s) => (
+                    <SessionCard key={s.id} session={s} role={role} />
+                  ))}
+                </div>
               )}
             </>
           )}
@@ -373,39 +566,37 @@ export function Calendar() {
           onClose={() => setViewRequest(null)}
         />
       )}
-      {slotDate && (
+      {availabilityDate && (
         <AvailabilitySlots
-          date={slotDate}
-          sessions={state.sessions.filter(
-            (s) => s.date === slotDate && !isAssigned(s.id),
-          )}
-          value={slotChoices}
-          available={available.includes(slotDate)}
-          onClose={() => setSlotDate(null)}
+          date={availabilityDate}
+          sessions={availabilitySessions}
+          value={state.availabilitySlots?.[coachId] ?? {}}
+          available={available.includes(availabilityDate)}
+          onClose={() => setAvailabilityDate(null)}
           onSave={async (choices) => {
             const saved = await commit(
-              available.includes(slotDate)
+              available.includes(availabilityDate)
                 ? "Availability updated"
                 : "Availability submitted",
-              slotDate,
+              availabilityDate,
               (s) => {
                 s.availabilitySlots ??= {};
                 s.availabilitySlots[coachId] ??= {};
                 Object.assign(s.availabilitySlots[coachId], choices);
                 const any = s.sessions.some(
                   (p) =>
-                    p.date === slotDate &&
+                    p.date === availabilityDate &&
                     (s.availabilitySlots?.[coachId]?.[p.id]?.length ?? 0) > 0,
                 );
                 s.availability[coachId] = [
                   ...new Set([
                     ...(s.availability[coachId] ?? []).filter(
-                      (d) => d !== slotDate,
+                      (d) => d !== availabilityDate,
                     ),
-                    ...(any ? [slotDate] : []),
+                    ...(any ? [availabilityDate] : []),
                   ]),
                 ];
-                const key = slotDate.slice(0, 7);
+                const key = availabilityDate.slice(0, 7);
                 s.availabilitySubmissions ??= {};
                 s.availabilitySubmissions[coachId] ??= {};
                 if (s.availability[coachId].some((d) => d.startsWith(key)))
@@ -415,11 +606,40 @@ export function Calendar() {
                 else delete s.availabilitySubmissions[coachId][key];
               },
             );
-            if (saved) setSlotDate(null);
+            if (saved) setAvailabilityDate(null);
           }}
         />
       )}
     </>
+  );
+}
+
+function SessionCard({ session, role }: { session: Session; role: string }) {
+  const { state } = useStore();
+  const assignment = state.assignments.find(
+    (a) => a.sessionId === session.id && !a.cancelled,
+  );
+  const coach = assignment ? state.coaches.find((c) => c.id === assignment.coachId) : null;
+
+  return (
+    <section className="card session-card">
+      <div className="session-card-header">
+        <h3>{session.title}</h3>
+        <span className="session-time">{session.start}–{session.end}</span>
+      </div>
+      <p className="session-venue">{session.venue}</p>
+      {assignment && (
+        <div className="session-coach">
+          <span className="coach-label">Coach:</span>
+          <span className="coach-name">{coach?.name || "Not assigned"}</span>
+        </div>
+      )}
+      {role === "Head Coach" && (
+        <Link className="button secondary session-card-action" to={`/attendance/${session.id}`}>
+          Take attendance
+        </Link>
+      )}
+    </section>
   );
 }
 
@@ -534,6 +754,91 @@ function RequestReview({
           </Button>
         </div>
       )}
+    </Modal>
+  );
+}
+
+function AvailabilitySlots({
+  date,
+  sessions,
+  value,
+  available,
+  onClose,
+  onSave,
+}: {
+  date: string;
+  sessions: Session[];
+  value: Record<string, string[]>;
+  available: boolean;
+  onClose: () => void;
+  onSave: (value: Record<string, string[]>) => void;
+}) {
+  const [choices, setChoices] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(
+      sessions.map((s) => [
+        s.id,
+        value[s.id] ?? (available ? blocks(s).map((b) => b.start) : []),
+      ]),
+    ),
+  );
+  const all = sessions.every((s) =>
+    blocks(s).every((b) => choices[s.id].includes(b.start)),
+  );
+  return (
+    <Modal title="Select available time slots" onClose={onClose}>
+      <p>{format(parseISO(date), "EEEE, d MMMM yyyy")} (SGT)</p>
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={all}
+          onChange={(e) =>
+            setChoices(
+              Object.fromEntries(
+                sessions.map((s) => [
+                  s.id,
+                  e.target.checked ? blocks(s).map((b) => b.start) : [],
+                ]),
+              ),
+            )
+          }
+        />
+        Tick all
+      </label>
+      {sessions.map((s) => (
+        <section className="card stack" key={s.id}>
+          <h3>{s.title}</h3>
+          <p className="small muted">{s.venue}</p>
+          {blocks(s).map((b) => (
+            <label className="check-line" key={b.start}>
+              <input
+                type="checkbox"
+                checked={choices[s.id].includes(b.start)}
+                onChange={(e) =>
+                  setChoices({
+                    ...choices,
+                    [s.id]: e.target.checked
+                      ? [...choices[s.id], b.start]
+                      : choices[s.id].filter((start) => start !== b.start),
+                  })
+                }
+              />
+              {b.start}–{b.end}
+            </label>
+          ))}
+        </section>
+      ))}
+      <p className="small muted">
+        Submit these time slots directly to the head coach. Reopen this date to
+        update them. Clear all slots to withdraw unassigned availability.
+      </p>
+      <div className="actions">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button onClick={() => onSave(choices)}>
+          {available ? "Update availability" : "Submit availability"}
+        </Button>
+      </div>
     </Modal>
   );
 }
@@ -831,90 +1136,5 @@ export function Sessions() {
         </Modal>
       )}
     </>
-  );
-}
-
-function AvailabilitySlots({
-  date,
-  sessions,
-  value,
-  available,
-  onClose,
-  onSave,
-}: {
-  date: string;
-  sessions: Session[];
-  value: Record<string, string[]>;
-  available: boolean;
-  onClose: () => void;
-  onSave: (value: Record<string, string[]>) => void;
-}) {
-  const [choices, setChoices] = useState<Record<string, string[]>>(() =>
-    Object.fromEntries(
-      sessions.map((s) => [
-        s.id,
-        value[s.id] ?? (available ? blocks(s).map((b) => b.start) : []),
-      ]),
-    ),
-  );
-  const all = sessions.every((s) =>
-    blocks(s).every((b) => choices[s.id].includes(b.start)),
-  );
-  return (
-    <Modal title="Select available time slots" onClose={onClose}>
-      <p>{format(parseISO(date), "EEEE, d MMMM yyyy")} (SGT)</p>
-      <label className="check-line">
-        <input
-          type="checkbox"
-          checked={all}
-          onChange={(e) =>
-            setChoices(
-              Object.fromEntries(
-                sessions.map((s) => [
-                  s.id,
-                  e.target.checked ? blocks(s).map((b) => b.start) : [],
-                ]),
-              ),
-            )
-          }
-        />
-        Tick all
-      </label>
-      {sessions.map((s) => (
-        <section className="card stack" key={s.id}>
-          <h3>{s.title}</h3>
-          <p className="small muted">{s.venue}</p>
-          {blocks(s).map((b) => (
-            <label className="check-line" key={b.start}>
-              <input
-                type="checkbox"
-                checked={choices[s.id].includes(b.start)}
-                onChange={(e) =>
-                  setChoices({
-                    ...choices,
-                    [s.id]: e.target.checked
-                      ? [...choices[s.id], b.start]
-                      : choices[s.id].filter((start) => start !== b.start),
-                  })
-                }
-              />
-              {b.start}–{b.end}
-            </label>
-          ))}
-        </section>
-      ))}
-      <p className="small muted">
-        Submit these time slots directly to the head coach. Reopen this date to
-        update them. Clear all slots to withdraw unassigned availability.
-      </p>
-      <div className="actions">
-        <Button variant="secondary" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button onClick={() => onSave(choices)}>
-          {available ? "Update availability" : "Submit availability"}
-        </Button>
-      </div>
-    </Modal>
   );
 }

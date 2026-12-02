@@ -259,23 +259,27 @@
   opacity: 0.4;
 }
 .day.selected {
-  border-color: var(--red);
+  border: 2px solid var(--red);
   box-shadow: 0 0 0 1px var(--red);
+  background: var(--pale-red);
 }
 .day.deployed.selected,
 .day.available {
   --date-fill: var(--success-tint);
 }
-.day:hover {
+.day:hover:not(.selected) {
   border-color: var(--red);
 }
-.legend {
+.calendar-card .legend {
   display: flex;
   flex-wrap: wrap;
   gap: 24px;
   font-size: 12px;
   color: var(--slate);
   align-items: center;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 .legend span {
   display: inline-flex;
@@ -420,6 +424,22 @@
 }
 .empty p {
   margin-bottom: 12px;
+}
+.empty-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+.empty-actions .button {
+  min-width: 200px;
+}
+@media (max-width: 600px) {
+  .empty-actions .button {
+    width: 100%;
+    min-width: 0;
+  }
 }
 .notice {
   padding: 24px;
@@ -1282,15 +1302,25 @@ button.login-role:hover {
   display: block;
   flex: 0 0 auto;
   min-width: 0;
-  padding: 7px 0;
+  padding: 4px 6px;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   overflow-wrap: normal;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  border-radius: 4px;
+  background: transparent;
+  transition: background 0.1s;
+}
+.calendar-event-links .day-event:hover {
+  background: var(--pale-red);
 }
 .calendar-event-links .day-event + .day-event {
-  border-top: 1px solid var(--border);
+  margin-top: 2px;
 }
 @media (max-width: 600px) {
   .calendar-cell > .day {
@@ -1566,3 +1596,428 @@ button.login-role:hover {
   }
 }
 .report-deployment-difference { display:block; padding:8px; background:#fff0cc; color:#805400; border-left:3px solid #9e6500; border-radius:4px; }
+
+.error-recovery {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: var(--canvas);
+}
+
+.error-recovery-card {
+  width: 100%;
+  max-width: 480px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 40px 32px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(24, 24, 27, 0.1);
+}
+
+.error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  background: var(--soft-red);
+  color: var(--red);
+}
+
+.error-recovery-card h2 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+
+.error-message {
+  color: var(--slate);
+  font-size: 15px;
+  margin: 0 0 24px;
+  line-height: 1.5;
+}
+
+.error-details {
+  text-align: left;
+  margin: 16px 0 20px;
+  padding: 16px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.error-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--slate);
+  margin-bottom: 8px;
+}
+
+.error-details pre {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.toggle-details {
+  margin-bottom: 16px;
+}
+
+.error-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.error-action-button {
+  min-width: 140px;
+}
+
+@media (max-width: 600px) {
+  .error-recovery-card {
+    padding: 32px 20px;
+  }
+  .error-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .error-action-button {
+    width: 100%;
+  }
+}
+
+/* Mobile Week View */
+.mobile-week-view {
+  display: none;
+}
+
+@media (max-width: 950px) {
+  .mobile-week-view {
+    display: block;
+  }
+  .desktop-month-view {
+    display: none;
+  }
+}
+
+.week-nav {
+  align-items: center;
+  gap: 16px;
+}
+
+.week-range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+}
+
+.week-range-text {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.today-button {
+  font-size: 13px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.week-day-buttons {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.week-day-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+  font-size: 12px;
+  min-height: 72px;
+  justify-content: center;
+  transition: all 0.15s;
+  position: relative;
+}
+
+.week-day-button:hover:not(:disabled) {
+  border-color: var(--red);
+}
+
+.week-day-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.week-day-button.selected {
+  border: 2px solid var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+  background: var(--pale-red);
+}
+
+.week-day-button.today:not(.selected) {
+  border-color: var(--red);
+}
+
+.week-day-button.today .week-day-number {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.week-day-button.past {
+  color: var(--muted);
+  background: var(--canvas);
+}
+
+.week-day-button.past .week-day-number {
+  color: var(--muted);
+}
+
+.week-day-button.has-events {
+  /* Has sessions on this date */
+}
+
+.week-day-button.pending {
+  --date-fill: var(--warning-tint);
+  border-color: var(--warning);
+}
+
+.week-day-button.assigned {
+  --date-fill: var(--success-tint);
+  border-color: var(--success);
+}
+
+.week-day-button.change-pending {
+  --date-fill: var(--soft-red);
+  border-color: var(--red);
+}
+
+.week-day-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--slate);
+  text-transform: uppercase;
+}
+
+.week-day-number {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.week-day-event-count {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--red);
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--slate);
+}
+
+.week-legend .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-hint {
+  margin-top: 8px;
+  text-align: center;
+}
+
+.week-selected-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.week-session-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: background 0.1s;
+}
+
+.week-session-link:hover {
+  background: var(--pale-red);
+}
+
+.week-session-link:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.panel-header {
+  margin-bottom: 8px;
+}
+
+.panel-header h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.session-cards {
+  display: grid;
+  gap: 12px;
+}
+
+.session-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.session-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.session-card-header h3 {
+  margin: 0;
+  font-size: 15px;
+  flex: 1;
+}
+
+.session-time {
+  font-size: 13px;
+  color: var(--slate);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-venue {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--slate);
+}
+
+.session-coach {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.coach-label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.coach-name {
+  font-weight: 600;
+}
+
+.session-card-action {
+  margin-top: 12px;
+  width: 100%;
+  justify-content: center;
+}
+
+/* Desktop month view - ensure it shows on larger screens */
+@media (min-width: 951px) {
+  .mobile-week-view {
+    display: none;
+  }
+  .desktop-month-view {
+    display: block;
+  }
+}
+
+/* Make daily panel more compact on mobile */
+@media (max-width: 600px) {
+  .daily-panel {
+    padding: 16px;
+    gap: 12px;
+  }
+  .panel-header h2 {
+    font-size: 16px;
+  }
+  .availability-summary {
+    padding: 12px;
+  }
+  .availability-summary h3 {
+    font-size: 14px;
+  }
+  .timeline-date-navigation h2 {
+    font-size: 15px;
+  }
+  .session-card {
+    padding: 12px;
+  }
+  .session-card-header h3 {
+    font-size: 14px;
+  }
+  .session-time {
+    font-size: 12px;
+  }
+  .week-day-buttons {
+    gap: 4px;
+  }
+  .week-day-button {
+    padding: 8px 4px;
+    min-height: 64px;
+  }
+  .week-day-number {
+    font-size: 18px;
+  }
+  .week-day-name {
+    font-size: 10px;
+  }
+}
