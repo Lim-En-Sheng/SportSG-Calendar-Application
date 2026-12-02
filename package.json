@@ -12,8 +12,9 @@
     "test:browser": "playwright test",
     "format": "prettier --write src tests playwright.config.ts",
     "test:database": "node --test tests/supabase.test.ts",
-    "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "predeploy": "npm run build:github",
+    "deploy": "gh-pages -d dist",
+    "build:github": "tsc -b && vite build --mode github"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

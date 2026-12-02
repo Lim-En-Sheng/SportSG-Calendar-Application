@@ -1,5 +1,6 @@
+import { FileDown, FileSpreadsheet, Sheet } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { Badge, Button, Heading, Modal, SlotsEditor } from "./components";
 import { useStore } from "./store";
@@ -29,57 +30,98 @@ function ExportActions({
   allRows,
   title,
   final,
+  completedIds,
 }: {
   rows: ReportRow[];
   allRows: ReportRow[];
   title: string;
   final: boolean;
+  completedIds: string[];
 }) {
   const { notify } = useStore();
   const [scope, setScope] = useState("filtered");
   const [google, setGoogle] = useState(false);
   const [busy, setBusy] = useState(false);
   const selected = scope === "all" ? allRows : rows;
-  const values = () => [
-    [
-      "S/N",
-      "Record ID",
-      "Coach",
-      "Programme",
-      "Date",
-      "Venue",
-      "Deployment slots",
-      "Head Coach record",
-      "Coach-verified record",
-      "Accepted worked slots",
-      "Hours",
-      "Verification",
-      "Resolution reason",
-      "Reviewed by",
-      "Reviewed at",
-    ],
-    ...selected.map((r, i) => [
-      i + 1,
-      r.id,
-      r.coach,
-      r.programme,
-      r.date,
-      r.venue,
-      slotText(r.assigned),
-      slotText(r.head),
-      slotText(r.assistant),
-      slotText(r.final),
-      r.final === undefined ? "" : hours(r.final),
-      final && r.final !== undefined ? "Verified" : r.status,
-      r.resolved?.reason ?? "",
-      r.resolved?.by ?? "",
-      r.resolved?.at ?? "",
-    ]),
-  ];
+  const exportApproved =
+    final &&
+    selected.length > 0 &&
+    selected.every((r) => completedIds.includes(r.id));
+  const exportTitle = `${exportApproved ? "approved" : "draft"}-${title}`;
+  const values = () => {
+    const deployment = title.startsWith("deployment-attendance-");
+    const shared = ["S/N", "Coach", "Programme", "Date", "Venue"];
+    const columns = deployment
+      ? [
+          "Deployed slots",
+          "Deployed hours",
+          "Accepted worked slots",
+          "Accepted hours",
+          "Hours difference",
+          "Timeslot comparison",
+          "Source",
+          "Addition reason",
+        ]
+      : ["Head Coach slots", "HC hours", "Assistant Coach slots", "AC hours"];
+    return [
+      [
+        ...shared,
+        ...columns,
+        "Approval",
+        "Status",
+        "Record ID",
+        "Resolution reason",
+        "Reviewed by",
+        "Reviewed at",
+      ],
+      ...selected.map((r, i) => [
+        i + 1,
+        r.coach,
+        r.programme,
+        r.date,
+        r.venue,
+        ...(deployment
+          ? [
+              slotText(r.assigned),
+              hours(r.assigned),
+              !completedIds.includes(r.id)
+                ? "Upcoming"
+                : r.final === undefined
+                  ? "Awaiting review"
+                  : slotText(r.final),
+              !completedIds.includes(r.id) || r.final === undefined
+                ? ""
+                : hours(r.final),
+              !completedIds.includes(r.id) || r.final === undefined
+                ? ""
+                : hourDifference(r),
+              !completedIds.includes(r.id) || r.final === undefined
+                ? ""
+                : sameSlots(r.assigned, r.final)
+                  ? "Matches deployment"
+                  : "Timeslots differ",
+              r.source,
+              r.additionReason ?? "",
+            ]
+          : [
+              slotText(r.head),
+              r.head === undefined ? "" : hours(r.head),
+              slotText(r.assistant),
+              r.assistant === undefined ? "" : hours(r.assistant),
+            ]),
+        final && completedIds.includes(r.id) ? "Approved" : "Draft",
+        completedIds.includes(r.id) ? reviewStatus(r, final) : "Upcoming",
+        r.id,
+        r.resolved?.reason ?? "",
+        r.resolved?.by ?? "",
+        r.resolved?.at ?? "",
+      ]),
+    ];
+  };
   const csv = () =>
     download(
       new Blob([toCsv(values())], { type: "text/csv;charset=utf-8" }),
-      `${title}.csv`,
+      `${exportTitle}.csv`,
     );
   async function excel() {
     setBusy(true);
@@ -89,11 +131,11 @@ function ExportActions({
       const blob = await writeExcel(values(), {
         sheet: "Coach Calendar",
         stickyRowsCount: 1,
-        columns: Array.from({ length: 15 }, (_, i) => ({
+        columns: Array.from({ length: values()[0].length }, (_, i) => ({
           width: i === 3 ? 55 : 24,
         })),
       }).toBlob();
-      download(blob, `${title}.xlsx`);
+      download(blob, `${exportTitle}.xlsx`);
       notify("Excel workbook downloaded. Open the .xlsx file in Excel.");
     } catch (error) {
       console.error("Excel export failed", error);
@@ -103,7 +145,10 @@ function ExportActions({
     }
   }
   return (
-    <div className="export-section">
+    <details className="export-section report-export">
+      <summary>
+        Export {exportApproved ? "approved sheet" : "draft sheet"}
+      </summary>
       <div className="row between wrap">
         <strong>Export this sheet</strong>
         <div className="row">
@@ -123,15 +168,15 @@ function ExportActions({
       </div>
       <div className="actions wrap">
         <Button variant="secondary" disabled={busy} onClick={csv}>
-          <img src="/figma/imgIconDownloadCsv.svg" alt="" />
+          <FileDown aria-hidden="true" />
           Download .csv
         </Button>
         <Button variant="secondary" disabled={busy} onClick={excel}>
-          <img src="/figma/imgIconOpenInExcel.svg" alt="" />
+          <FileSpreadsheet aria-hidden="true" />
           {busy ? "Preparing workbook…" : "Open in Excel"}
         </Button>
         <Button variant="secondary" onClick={() => setGoogle(true)}>
-          <img src="/figma/imgIconOpenInGoogleSheets.svg" alt="" />
+          <Sheet aria-hidden="true" />
           Open in Google Sheets
         </Button>
       </div>
@@ -162,495 +207,682 @@ function ExportActions({
           </div>
         </Modal>
       )}
-    </div>
+    </details>
   );
 }
 
-function ReportTable({
-  rows,
-  kind,
-  start = 0,
-  final = false,
-  onOpen,
+type ReviewGroup = "awaiting" | "review" | "ready" | "approved";
+function reviewGroup(row: ReportRow, approved: boolean): ReviewGroup {
+  if (row.head === undefined || row.assistant === undefined) return "awaiting";
+  if (row.final !== undefined) return approved ? "approved" : "ready";
+  return "review";
+}
+function reviewStatus(row: ReportRow, approved: boolean) {
+  const group = reviewGroup(row, approved);
+  if (group === "approved") return "Approved";
+  if (group === "ready")
+    return row.resolved
+      ? "Resolved - ready for approval"
+      : "Matched - ready for approval";
+  if (group === "review") return "Timeslots differ";
+  if (row.head === undefined && row.assistant === undefined)
+    return "Awaiting HC and AC records";
+  return row.head === undefined
+    ? "Awaiting HC attendance"
+    : "Awaiting AC timesheet";
+}
+function hourDifference(row: ReportRow) {
+  const difference =
+    Math.round((hours(row.final ?? []) - hours(row.assigned)) * 100) / 100;
+  return `${difference > 0 ? "+" : ""}${difference} h`;
+}
+function SourceSlots({
+  title,
+  slots,
+  other,
 }: {
-  rows: ReportRow[];
-  kind: string;
-  start?: number;
-  final?: boolean;
-  onOpen: (r: ReportRow) => void;
+  title: string;
+  slots?: Slot[];
+  other?: Slot[];
 }) {
-  const deployment = kind === "deployment",
-    finalView = kind === "final";
   return (
-    <div className="table-scroll report-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>S/N</th>
-            <th>Coach</th>
-            <th>Programme</th>
-            <th>Session</th>
-            <th>
-              {deployment
-                ? "Venue"
-                : finalView
-                  ? "Accepted worked slots"
-                  : "Head Coach record"}
-            </th>
-            <th>
-              {deployment
-                ? "Assigned by"
-                : finalView
-                  ? "Deployment comparison"
-                  : "Coach-verified record"}
-            </th>
-            <th>{deployment ? "Deployment" : "Admin verification"}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.id}>
-              <td>{start + i + 1}</td>
-              <td>
-                <button className="cell-link" onClick={() => onOpen(r)}>
-                  {r.coach}
-                </button>
-                <small className="muted block">{r.id}</small>
-              </td>
-              <td>{r.programme}</td>
-              <td>
-                {format(parseISO(r.date), "d MMM yyyy")}
-                <small className="block muted">{slotText(r.assigned)}</small>
-              </td>
-              <td>
-                {deployment ? r.venue : slotText(finalView ? r.final : r.head)}
-                {!deployment && (
-                  <small className="block muted">
-                    {(finalView ? r.final : r.head) === undefined
-                      ? "Awaiting record"
-                      : `${hours(finalView ? r.final : r.head)} h recorded`}
-                  </small>
-                )}
-              </td>
-              <td>
-                {deployment
-                  ? r.source
-                  : finalView
-                    ? !final
-                      ? "Awaiting final verification"
-                      : r.final && sameSlots(r.assigned, r.final)
-                        ? "Matches deployment"
-                        : "Deployment differs"
-                    : slotText(r.assistant)}
-                {!deployment && !finalView && r.assistant !== undefined && (
-                  <small className="block muted">
-                    {hours(r.assistant)} h submitted
-                  </small>
-                )}
-              </td>
-              <td>
-                {deployment ? (
-                  <Badge tone={r.assigned.length ? "success" : "warning"}>
-                    {r.assigned.length ? "Assigned" : "Last-minute"}
-                  </Badge>
-                ) : (
-                  <button className="cell-link" onClick={() => onOpen(r)}>
-                    <Badge tone={r.final !== undefined ? "success" : "warning"}>
-                      {final ? "Verified" : r.status}
-                    </Badge>
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows.length && (
-        <div className="empty">No records match these filters.</div>
+    <section className="card stack">
+      <h3>{title}</h3>
+      {slots === undefined ? (
+        <p className="report-missing">Not submitted</p>
+      ) : (
+        <>
+          <strong>{hours(slots)} h recorded</strong>
+          {!slots.length && <p>Confirmed: no worked hours</p>}
+          <ul className="report-slot-list">
+            {slots
+              .flatMap((slot) => {
+                const boundaries = [
+                  ...new Set([
+                    slot.start,
+                    slot.end,
+                    ...(other ?? [])
+                      .flatMap((s) => [s.start, s.end])
+                      .filter((t) => t > slot.start && t < slot.end),
+                  ]),
+                ].sort();
+                return boundaries
+                  .slice(0, -1)
+                  .map((start, i) => ({ start, end: boundaries[i + 1] }));
+              })
+              .map((slot, i) => {
+                const covered =
+                  other !== undefined &&
+                  other.some((s) => s.start <= slot.start && s.end >= slot.end);
+                return (
+                  <li
+                    key={i}
+                    className={
+                      other !== undefined && !covered
+                        ? "report-slot-difference"
+                        : ""
+                    }
+                  >
+                    {slot.start}–{slot.end}
+                    {other !== undefined && !covered && (
+                      <small>Different from the other record</small>
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+        </>
       )}
-    </div>
+    </section>
   );
 }
-
 export function Reports() {
   const { state, commit, now, notify } = useStore();
   const [params, setParams] = useSearchParams();
-  const sheet = params.get("sheet") ?? "overview";
-  const month = params.get("month") ?? now.slice(0, 7);
+  const rawSheet = params.get("sheet");
+  const sheet =
+    rawSheet === "deployment" ||
+    rawSheet === "final" ||
+    rawSheet === "deployment-attendance"
+      ? "deployment"
+      : "attendance";
+  const requestedMonth = params.get("month") ?? "";
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
+    ? requestedMonth
+    : now.slice(0, 7);
   const query = params.get("q") ?? "",
     coach = params.get("coach") ?? "",
     programme = params.get("programme") ?? "",
-    date = params.get("date") ?? "",
-    status = params.get("status") ?? "";
-  const [size, setSize] = useState(50),
-    [page, setPage] = useState(1);
+    date = params.get("date") ?? "";
+  const group =
+    params.get("group") ??
+    (rawSheet === "awaiting-submission"
+      ? "awaiting"
+      : rawSheet === "attendance-mismatch"
+        ? "review"
+        : "");
+  const pageSize = Number(params.get("size"));
+  const size = [25, 50, 100].includes(pageSize) ? pageSize : 50;
+  const page = Math.max(1, Number(params.get("page")) || 1);
   const [detail, setDetail] = useState<string | null>(null),
-    [resolve, setResolve] = useState(false);
-  const [decision, setDecision] = useState(""),
+    [decision, setDecision] = useState(""),
     [slots, setSlots] = useState<Slot[]>([]),
     [reason, setReason] = useState(""),
     [error, setError] = useState("");
-  const [verify, setVerify] = useState(false);
+  const [originalEvidence, setOriginalEvidence] = useState("");
+  const [verify, setVerify] = useState(false),
+    [approvalEvidence, setApprovalEvidence] = useState("");
   const all = useMemo(
     () => reportRows(state).filter((r) => r.date.startsWith(month)),
     [state, month],
   );
   const completed = all.filter((r) => {
-    const a = state.assignments.find((a) => a.id === r.id)!,
-      s = state.sessions.find((s) => s.id === a.sessionId)!;
-    return `${s.date}T${s.end}` <= now;
+    const assignment = state.assignments.find((a) => a.id === r.id);
+    const session = state.sessions.find((s) => s.id === assignment?.sessionId);
+    return session && `${session.date}T${session.end}` <= now;
   });
-  const final = isFinalised(state, month, completed);
-  const differences = completed.filter((r) => r.final === undefined);
-  const base =
-    sheet === "deployment"
-      ? all
-      : sheet === "differences"
-        ? differences
-        : completed;
-  const filtered = base.filter(
+  const approved =
+    completed.every((r) => r.head !== undefined && r.assistant !== undefined) &&
+    isFinalised(state, month, completed);
+  const counts = { awaiting: 0, review: 0, ready: 0, approved: 0 };
+  completed.forEach((r) => counts[reviewGroup(r, approved)]++);
+  const blocking = completed.filter(
     (r) =>
-      (!query ||
-        `${r.id} ${r.coach} ${r.programme}`
-          .toLowerCase()
-          .includes(query.toLowerCase())) &&
-      (!coach || r.coachId === coach) &&
-      (!programme || r.programme === programme) &&
-      (!date || r.date === date) &&
-      (!status || (final ? "Verified" : r.status) === status),
+      r.final === undefined ||
+      r.head === undefined ||
+      r.assistant === undefined,
   );
+  const base = sheet === "deployment" ? all : completed;
+  const rank = { awaiting: 0, review: 1, ready: 2, approved: 3 };
+  const filtered = base
+    .filter(
+      (r) =>
+        (!query ||
+          `${r.coach} ${r.programme} ${r.id}`
+            .toLowerCase()
+            .includes(query.toLowerCase())) &&
+        (!coach || r.coachId === coach) &&
+        (!programme || r.programme === programme) &&
+        (!date || r.date === date) &&
+        (!group || reviewGroup(r, approved) === group),
+    )
+    .sort(
+      (a, b) =>
+        (sheet === "attendance"
+          ? rank[reviewGroup(a, approved)] - rank[reviewGroup(b, approved)]
+          : 0) ||
+        a.date.localeCompare(b.date) ||
+        a.coach.localeCompare(b.coach),
+    );
   const pages = Math.max(1, Math.ceil(filtered.length / size)),
     current = Math.min(page, pages);
   const row = all.find((r) => r.id === detail);
-  const assignment = state.assignments.find((a) => a.id === detail),
-    session = state.sessions.find((s) => s.id === assignment?.sessionId);
-  function change(key: string, value: string) {
+  const assignment = state.assignments.find((a) => a.id === detail);
+  const session = state.sessions.find((s) => s.id === assignment?.sessionId);
+  const changed =
+    !!row &&
+    originalEvidence !== JSON.stringify([row.fingerprint, row.resolved]);
+  function change(values: Record<string, string>) {
     const next = new URLSearchParams(params);
-    value ? next.set(key, value) : next.delete(key);
+    next.set("month", month);
+    next.set("page", "1");
+    Object.entries(values).forEach(([key, value]) =>
+      value ? next.set(key, value) : next.delete(key),
+    );
     setParams(next);
-    setPage(1);
   }
-  const open = (r: ReportRow) => {
+  function open(r: ReportRow) {
     setDetail(r.id);
-    setResolve(false);
     setDecision("");
     setSlots([]);
     setReason("");
     setError("");
-  };
-  async function resolveRecord() {
-    if (!row || !session) return;
+    setOriginalEvidence(JSON.stringify([r.fingerprint, r.resolved]));
+  }
+  async function saveResolution(nextRecord: boolean) {
+    if (!row || !session || changed) return;
+    if (!decision || !reason.trim()) {
+      setError("Choose a decision and enter the reason or evidence.");
+      return;
+    }
     const problem = validateSlots(slots, session, true);
     if (problem) {
       setError(problem);
       return;
     }
-    if (!reason.trim() || !decision) return;
-    if (
-      !(await commit(
-        "Attendance difference resolved",
-        `${row.coach} · ${row.date}`,
-        (s) => {
-          s.resolutions[row.id] = {
-            slots,
-            reason: reason.trim(),
-            by: "Admin",
-            at: new Date().toISOString(),
-            fingerprint: row.fingerprint,
-          };
-        },
-      ))
-    )
-      return;
-    setDetail(null);
+    const next = filtered.find(
+      (r) => r.id !== row.id && reviewGroup(r, approved) === "review",
+    );
+    const saved = await commit(
+      "Attendance difference resolved",
+      `${row.coach} - ${row.date}`,
+      (s) => {
+        const fresh = reportRows(s).find((r) => r.id === row.id);
+        if (
+          !fresh ||
+          JSON.stringify([fresh.fingerprint, fresh.resolved]) !==
+            originalEvidence
+        )
+          throw new Error(
+            "Attendance changed. Reopen the record before saving.",
+          );
+        s.resolutions[row.id] = {
+          slots,
+          reason: reason.trim(),
+          by: "Admin",
+          at: new Date().toISOString(),
+          fingerprint: fresh.fingerprint,
+        };
+      },
+    ).catch((cause: unknown) => {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to save. Please try again.",
+      );
+      return false;
+    });
+    if (saved) {
+      if (nextRecord && next) open(next);
+      else {
+        setDetail(null);
+        if (nextRecord) notify("No more mismatches in this filtered view.");
+      }
+    }
   }
-  const label =
-    sheet === "overview"
-      ? "Reports"
-      : sheet === "deployment"
-        ? "Deployment sheet"
-        : sheet === "differences"
-          ? "Resolve attendance differences"
-          : sheet === "final"
-            ? "Final attendance sheet"
-            : "Attendance reconciliation";
+  const totals = completed.reduce((sum, r) => sum + hours(r.final ?? []), 0);
   return (
     <>
-      {sheet !== "overview" && (
-        <Link className="text-link" to={`/reports?month=${month}`}>
-          Back to reports overview
-        </Link>
-      )}
       <Heading
-        title={label}
-        subtitle={
-          sheet === "overview"
-            ? "Monthly overview · Open a sheet to search, filter, review and export records."
-            : `${format(parseISO(month + "-01"), "MMMM yyyy")} · Two source records · Differences require Admin resolution`
-        }
+        title="Reports"
+        subtitle="Review records, approve final attendance, then export. Counts represent coach-session records."
         action={
           <label className="month-label">
             Month
             <input
               type="month"
               value={month}
-              onChange={(e) =>
-                e.target.value && change("month", e.target.value)
-              }
+              onChange={(e) => {
+                if (e.target.value) change({ month: e.target.value });
+              }}
             />
           </label>
         }
       />
-      {sheet === "overview" ? (
-        <>
-          <div className="notice info">
-            <h3>Automatic verification</h3>
-            <p>
-              Assistant Coaches verify their worked time slots. Admin compares
-              submitted timesheets with Head Coach attendance, resolves
-              differences while retaining both sources, and verifies one final
-              attendance sheet for deployment comparison.
+      <div className="report-summary">
+        {(
+          [
+            ["awaiting", "Awaiting records"],
+            ["review", "Needs review"],
+            ["ready", "Ready for approval"],
+            ["approved", "Approved"],
+          ] as const
+        ).map(([key, title]) => (
+          <button
+            key={key}
+            className={`card report-summary-card ${group === key ? "active" : ""}`}
+            aria-pressed={group === key}
+            onClick={() => change({ sheet: "attendance", group: key })}
+          >
+            <strong>{counts[key]}</strong>
+            <span>{title}</span>
+            <small>coach-session records</small>
+          </button>
+        ))}
+      </div>
+      <div className="tabs report-tabs" aria-label="Report sheets">
+        {[
+          ["attendance", "Attendance review"],
+          ["deployment", "Approval"],
+        ].map(([key, title]) => (
+          <Button
+            key={key}
+            variant={sheet === key ? "primary" : "secondary"}
+            onClick={() => change({ sheet: key, group: "" })}
+          >
+            {title}
+          </Button>
+        ))}
+      </div>
+      {sheet === "attendance" && (
+        <p className="muted">
+          Outstanding records appear first. Missing records are awaiting
+          submission, not zero attendance. Future sessions appear in Deployment
+          &amp; attendance.
+        </p>
+      )}
+      {sheet === "deployment" && (
+        <section className="card stack" aria-label="Approval progress">
+          <h2>
+            {approved
+              ? "Final attendance approved"
+              : "Approve final attendance"}
+          </h2>
+          <p>
+            {completed.length} completed records ·{" "}
+            {completed.length - blocking.length} ready · {totals} accepted hours
+          </p>
+          {blocking.length > 0 && (
+            <p role="status">
+              Cannot approve yet: {counts.awaiting} missing records and{" "}
+              {counts.review} timeslot differences.
             </p>
-          </div>
-          <section className="card stack">
-            <h2>Admin attendance review</h2>
-            <p className="muted">
-              {differences.length} source differences · Admin resolution
-              required before final-sheet verification
-            </p>
-            <ReportTable
-              rows={differences.slice(0, 3)}
-              kind="attendance"
-              onOpen={open}
-            />
-            <Button onClick={() => change("sheet", "differences")}>
-              Review {differences.length} differences
-            </Button>
-          </section>
-          {[
-            ["deployment", "Deployment sheet", all],
-            ["attendance", "Attendance reconciliation", completed],
-          ].map(([kind, title, records]) => (
-            <section className="card stack" key={String(kind)}>
-              <h2>{String(title)}</h2>
-              <p className="small muted">
-                {(records as ReportRow[]).length} records · Preview of first 3 ·{" "}
-                {format(parseISO(month + "-01"), "MMMM yyyy")}
-              </p>
-              <ReportTable
-                rows={(records as ReportRow[]).slice(0, 3)}
-                kind={String(kind)}
-                final={final}
-                onOpen={open}
-              />
-              <Button onClick={() => change("sheet", String(kind))}>
-                View full sheet
-              </Button>
-              <ExportActions
-                rows={records as ReportRow[]}
-                allRows={records as ReportRow[]}
-                title={`${kind}-${month}`}
-                final={final}
-              />
-            </section>
-          ))}
-        </>
-      ) : (
-        <>
-          <div className="tabs">
-            {[
-              ["deployment", `Deployment · ${all.length}`],
-              ["attendance", `Attendance · ${completed.length}`],
-              ["final", "Final attendance"],
-            ].map(([key, title]) => (
-              <Button
-                key={key}
-                variant={sheet === key ? "primary" : "secondary"}
-                onClick={() => change("sheet", key)}
-              >
-                {title}
-              </Button>
-            ))}
-          </div>
-          {sheet !== "deployment" && (
-            <div className="row wrap">
-              <Button
-                variant="secondary"
-                onClick={() => change("sheet", "differences")}
-              >
-                Review differences ({differences.length})
-              </Button>
-              <Button
-                disabled={!completed.length || differences.length > 0 || final}
-                onClick={() => setVerify(true)}
-              >
-                {final
-                  ? "Final sheet verified"
-                  : differences.length
-                    ? "Resolve differences first"
-                    : "Verify final sheet"}
-              </Button>
-            </div>
           )}
-          <div className="filters">
-            <label className="search">
-              Search
-              <input
-                type="search"
-                placeholder="Search coach, programme or ID"
-                value={query}
-                onChange={(e) => change("q", e.target.value)}
-              />
-            </label>
-            <label>
-              Coach
-              <select
-                value={coach}
-                onChange={(e) => change("coach", e.target.value)}
-              >
-                <option value="">All coaches</option>
-                {state.coaches.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
+          {!completed.length && <p>No completed records for this month.</p>}
+          {approved && (
+            <p>
+              Approved {state.finalised[month]?.at}. Source changes require a
+              new approval.
+            </p>
+          )}
+          <Button
+            disabled={approved || !completed.length || !!blocking.length}
+            onClick={() => {
+              setApprovalEvidence(sheetFingerprint(completed));
+              setVerify(true);
+            }}
+          >
+            {approved ? "Approved" : "Approve final attendance"}
+          </Button>
+        </section>
+      )}
+      <div className="filters report-filters">
+        <label>
+          Search
+          <input
+            type="search"
+            placeholder="Coach or programme"
+            value={query}
+            onChange={(e) => change({ q: e.target.value })}
+          />
+        </label>
+        <label>
+          Coach
+          <select
+            value={coach}
+            onChange={(e) => change({ coach: e.target.value })}
+          >
+            <option value="">All coaches</option>
+            {state.coaches.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Programme
+          <select
+            value={programme}
+            onChange={(e) => change({ programme: e.target.value })}
+          >
+            <option value="">All programmes</option>
+            {[...new Set(all.map((r) => r.programme))].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Date
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => change({ date: e.target.value })}
+          />
+        </label>
+        <label>
+          Status
+          <select
+            aria-label="Status"
+            value={group}
+            onChange={(e) => change({ group: e.target.value })}
+          >
+            <option value="">All statuses</option>
+            <option value="awaiting">Awaiting records</option>
+            <option value="review">Needs review</option>
+            <option value="ready">Ready for approval</option>
+            <option value="approved">Approved</option>
+          </select>
+        </label>
+        <Button
+          variant="secondary"
+          onClick={() =>
+            change({ q: "", coach: "", programme: "", date: "", group: "" })
+          }
+        >
+          Clear filters
+        </Button>
+      </div>
+      <section className="card stack">
+        <div className="row between wrap">
+          <h2>
+            {sheet === "deployment"
+              ? "Approval"
+              : "Attendance review"}
+          </h2>
+          <Badge>{approved ? "Approved" : "Draft"}</Badge>
+        </div>
+        <div className="table-scroll report-table-scroll">
+          <table className="report-work-table">
+            <thead>
+              <tr>
+                <th>S/N</th>
+                <th>Coach</th>
+                <th>Programme / date</th>
+                {sheet === "deployment" ? (
+                  <>
+                    <th>Deployed slots</th>
+                    <th>Accepted worked slots</th>
+                    <th>Hours difference</th>
+                  </>
+                ) : (
+                  <>
+                    <th>HC hours</th>
+                    <th>AC hours</th>
+                  </>
+                )}
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered
+                .slice((current - 1) * size, current * size)
+                .map((r, i) => (
+                  <tr key={r.id}>
+                    <td>{(current - 1) * size + i + 1}</td>
+                    <td>{r.coach}</td>
+                    <td>
+                      {r.programme}
+                      <small className="block muted">
+                        {format(parseISO(r.date), "d MMM yyyy")}
+                      </small>
+                    </td>
+                    {sheet === "deployment" ? (
+                      <>
+                        <td>
+                          {slotText(r.assigned)}
+                          <small className="block muted">
+                            {hours(r.assigned)} h deployed
+                          </small>
+                        </td>
+                        <td>
+                          {!completed.some((c) => c.id === r.id) ? (
+                            "Upcoming"
+                          ) : r.final === undefined ? (
+                            "Awaiting review"
+                          ) : (
+                            <>
+                              {slotText(r.final)}
+                              <small className="block muted">
+                                {hours(r.final)} h accepted
+                              </small>
+                            </>
+                          )}
+                        </td>
+                        <td>
+                          {!completed.some((c) => c.id === r.id) ||
+                          r.final === undefined ? (
+                            "Not available yet"
+                          ) : (
+                            <span
+                              className={
+                                !sameSlots(r.assigned, r.final)
+                                  ? "report-deployment-difference"
+                                  : ""
+                              }
+                            >
+                              
+                              <small className="block">
+                                {sameSlots(r.assigned, r.final)
+                                  ? "Matches deployment"
+                                  : (hourDifference(r)) + "Timeslots differ"}
+                              </small>
+                            </span>
+                          )}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td>
+                          {r.head === undefined
+                            ? "Not submitted"
+                            : `${hours(r.head)} h`}
+                        </td>
+                        <td>
+                          {r.assistant === undefined
+                            ? "Not submitted"
+                            : `${hours(r.assistant)} h`}
+                        </td>
+                      </>
+                    )}
+                    <td>
+                      <span
+                        className={`report-status report-status-${reviewGroup(r, approved)}`}
+                      >
+                        {sheet === "deployment" &&
+                        !completed.some((c) => c.id === r.id)
+                          ? "Upcoming"
+                          : reviewStatus(r, approved)}
+                      </span>
+                    </td>
+                    <td>
+                      <Button variant="secondary" onClick={() => open(r)}>
+                        {completed.some((c) => c.id === r.id) &&
+                        reviewGroup(r, approved) === "review"
+                          ? "Resolve"
+                          : completed.some((c) => c.id === r.id) &&
+                              reviewGroup(r, approved) === "awaiting"
+                            ? "View missing records"
+                            : "View details"}
+                      </Button>
+                    </td>
+                  </tr>
                 ))}
-              </select>
-            </label>
-            <label>
-              Programme
-              <select
-                value={programme}
-                onChange={(e) => change("programme", e.target.value)}
-              >
-                <option value="">All programmes</option>
-                {[...new Set(all.map((r) => r.programme))].map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Date
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => change("date", e.target.value)}
-              />
-            </label>
-            <label>
-              Status
-              <select
-                value={status}
-                onChange={(e) => change("status", e.target.value)}
-              >
-                <option value="">All statuses</option>
-                {[
-                  "Missing source",
-                  "Admin review",
-                  "Matched · to verify",
-                  "Resolved · to verify",
-                  "Verified",
-                ].map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
+            </tbody>
+          </table>
+        </div>
+        {!filtered.length && (
+          <div className="empty">
+            No records match this view. Change the month or clear your filters.
           </div>
-          <section className="card stack">
-            <ReportTable
-              rows={filtered.slice((current - 1) * size, current * size)}
-              kind={sheet}
-              start={(current - 1) * size}
-              final={final}
-              onOpen={open}
-            />
-            <div className="row between wrap">
-              <p className="muted small">
-                Showing {filtered.length ? (current - 1) * size + 1 : 0}–
-                {Math.min(current * size, filtered.length)} of {filtered.length}
-              </p>
-              <div className="row wrap">
-                <select
-                  aria-label="Rows per page"
-                  value={size}
-                  onChange={(e) => {
-                    setSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  {[25, 50, 100].map((n) => (
-                    <option key={n} value={n}>
-                      {n} rows per page
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  variant="secondary"
-                  disabled={current === 1}
-                  onClick={() => setPage(current - 1)}
-                >
-                  Previous
-                </Button>
-                <span>
-                  {current} / {pages}
-                </span>
-                <Button
-                  variant="secondary"
-                  disabled={current === pages}
-                  onClick={() => setPage(current + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-            <ExportActions
-              rows={filtered}
-              allRows={base}
-              title={`${sheet}-${month}`}
-              final={final}
-            />
-          </section>
-        </>
+        )}
+        <div className="row between wrap">
+          <p>
+            Showing {filtered.length ? (current - 1) * size + 1 : 0}–
+            {Math.min(current * size, filtered.length)} of {filtered.length}{" "}
+            records
+          </p>
+          <div className="row wrap">
+            <select
+              aria-label="Rows per page"
+              value={size}
+              onChange={(e) => change({ size: e.target.value })}
+            >
+              {[25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n} rows per page
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="secondary"
+              disabled={current === 1}
+              onClick={() => change({ page: String(current - 1) })}
+            >
+              Previous
+            </Button>
+            <span>
+              {current} / {pages}
+            </span>
+            <Button
+              variant="secondary"
+              disabled={current === pages}
+              onClick={() => change({ page: String(current + 1) })}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+        <ExportActions
+          rows={filtered}
+          allRows={base}
+          title={`${sheet === "deployment" ? "deployment-attendance" : sheet}-${month}`}
+          final={approved}
+          completedIds={completed.map((r) => r.id)}
+        />
+      </section>
+      {detail && !row && (
+        <Modal title="Record unavailable" onClose={() => setDetail(null)}>
+          <p>
+            This record is no longer in the selected month. Close this window to
+            refresh the review list.
+          </p>
+        </Modal>
       )}
       {row && session && (
-        <Modal
-          title={
-            resolve ? "Resolve attendance difference" : "Attendance record"
-          }
-          onClose={() => setDetail(null)}
-        >
+        <Modal title="Attendance record" onClose={() => setDetail(null)}>
           <h3>
             {row.coach} · {row.programme}
           </h3>
           <p>
-            {row.date} · {row.id}
+            {row.date} · {session.venue}
           </p>
-          <div className="notice neutral">
-            <h3>HEAD COACH ATTENDANCE</h3>
-            <p>{slotText(row.head)}</p>
-            <h3>COACH-VERIFIED TIMESHEET</h3>
-            <p>{slotText(row.assistant)}</p>
-            <p className="small muted">{state.drafts[row.id]?.explanation}</p>
+          <Badge>{reviewStatus(row, approved)}</Badge>
+          <div className="report-comparison">
+            <SourceSlots
+              title="Head Coach attendance"
+              slots={row.head}
+              other={row.assistant}
+            />
+            <SourceSlots
+              title="Assistant Coach timesheet"
+              slots={row.assistant}
+              other={row.head}
+            />
           </div>
+          <p className="small muted">
+            Highlighted slots differ from the other record. Equal totals can
+            still contain different timeslots.
+          </p>
+          <p>
+            <strong>Coach explanation: </strong>
+            {state.submissions
+              .filter((s) => s.coachId === row.coachId && s.month === month)
+              .at(-1)?.records[row.id]?.explanation ||
+              "No explanation submitted."}
+          </p>
+          <p>
+            <strong>Deployment: </strong>
+            {slotText(row.assigned)}
+          </p>
+          <p>
+            <strong>Accepted worked slots: </strong>
+            {row.final === undefined ? "Awaiting review" : slotText(row.final)}
+          </p>
+          {row.source === "Last-minute cover" && (
+            <p>
+              <strong>Last-minute addition reason: </strong>
+              {row.additionReason || "No reason recorded."}
+            </p>
+          )}
           {row.resolved && (
             <div className="notice success">
-              <strong>Admin resolution: {slotText(row.resolved.slots)}</strong>
-              <p>{row.resolved.reason}</p>
-              <small>
+              Admin resolution: {row.resolved.reason}
+              <small className="block">
                 {row.resolved.by} · {row.resolved.at}
               </small>
             </div>
           )}
-          {resolve ? (
+          {changed && (
+            <p role="alert">
+              This record changed while open. Close and reopen it before saving.
+            </p>
+          )}
+          {reviewGroup(row, approved) === "awaiting" && (
+            <div className="notice info">
+              <strong>Awaiting records</strong>
+              <p>
+                {row.head === undefined && "Head Coach must save attendance. "}
+                {row.assistant === undefined &&
+                  "Assistant Coach must submit the monthly timesheet. "}
+                Missing records are not treated as absence. Review differences
+                once both records are available.
+              </p>
+            </div>
+          )}
+          {reviewGroup(row, approved) === "review" && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                resolveRecord();
+                void saveResolution(false);
               }}
             >
               <label>
-                Admin resolution
+                Admin decision
                 <select
                   value={decision}
+                  required
                   onChange={(e) => {
                     setDecision(e.target.value);
                     setSlots(
@@ -658,22 +890,16 @@ export function Reports() {
                         ? (row.head ?? [])
                         : e.target.value === "coach"
                           ? (row.assistant ?? [])
-                          : [{ start: session.start, end: session.end }],
+                          : (row.head ?? []),
                     );
                   }}
-                  required
                 >
                   <option value="">Select a decision</option>
-                  <option value="head" disabled={row.head === undefined}>
-                    Accept Head Coach hours
-                  </option>
-                  <option value="coach" disabled={row.assistant === undefined}>
-                    Accept coach hours
-                  </option>
-                  <option value="corrected">Enter corrected hours</option>
+                  <option value="head">Accept HC record</option>
+                  <option value="coach">Accept AC record</option>
+                  <option value="corrected">Enter corrected timeslots</option>
                 </select>
               </label>
-              <h3>Final worked time (Admin resolution)</h3>
               {decision === "corrected" ? (
                 <SlotsEditor
                   value={slots}
@@ -682,11 +908,7 @@ export function Reports() {
                   max={session.end}
                 />
               ) : (
-                <p>
-                  {decision
-                    ? slotText(slots)
-                    : "Select a decision to continue."}
-                </p>
+                decision && <p>{slotText(slots)}</p>
               )}
               <label>
                 Reason / evidence (required)
@@ -694,92 +916,114 @@ export function Reports() {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   required
-                  placeholder="Explain your decision and record the evidence reviewed."
                 />
               </label>
               <p className="small muted">
-                Both original source records are retained. Saving records the
-                accepted slots, reason, Admin and timestamp.
+                Both original records are retained with the Admin decision,
+                reason and timestamp.
               </p>
-              {error && (
-                <p role="alert" className="error">
-                  {error}
-                </p>
-              )}
-              <div className="actions">
-                <Button variant="secondary" onClick={() => setDetail(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={!decision || !reason.trim()}>
+              {error && <p role="alert">{error}</p>}
+              <div className="actions wrap">
+                <Button
+                  type="submit"
+                  disabled={changed || !decision || !reason.trim()}
+                >
                   Save resolution
+                </Button>
+                <Button
+                  disabled={changed || !decision || !reason.trim()}
+                  onClick={() => void saveResolution(true)}
+                >
+                  Save and review next
                 </Button>
               </div>
             </form>
-          ) : (
-            <>
-              <p>
-                <strong>Accepted worked slots:</strong> {slotText(row.final)}
-              </p>
-              <p>
-                <strong>Deployed slots:</strong> {slotText(row.assigned)}
-              </p>
-              <div className="actions">
-                <Button variant="secondary" onClick={() => setDetail(null)}>
-                  Close
-                </Button>
-                {row.final === undefined &&
-                  completed.some((r) => r.id === row.id) && (
-                    <Button onClick={() => setResolve(true)}>
-                      Resolve difference
-                    </Button>
-                  )}
-              </div>
-            </>
           )}
+          <details>
+            <summary>Record information</summary>
+            <p>Record ID: {row.id}</p>
+          </details>
+          <Button variant="secondary" onClick={() => setDetail(null)}>
+            Close
+          </Button>
         </Modal>
       )}
       {verify && (
         <Modal
-          title="Verify final attendance sheet"
+          title="Approve final attendance"
           onClose={() => setVerify(false)}
         >
           <p>
-            Verify {completed.length} completed attendance records for{" "}
-            {format(parseISO(month + "-01"), "MMMM yyyy")}? All source
-            differences have been resolved.
+            Approve {completed.length} completed coach-session records and{" "}
+            {totals} accepted hours for{" "}
+            {format(parseISO(month + "-01"), "MMMM yyyy")}?
           </p>
           <p>
-            The verified sheet will be used for deployment comparison. Source
-            edits or a revised timesheet require a new verification.
+            This covers the entire month, including records hidden by filters.
+            Future sessions are excluded. New or revised records require
+            approval again.
           </p>
+          {approvalEvidence !== sheetFingerprint(completed) && (
+            <p role="alert">
+              Records changed. Close and review the latest totals before
+              approving.
+            </p>
+          )}
           <div className="actions">
             <Button variant="secondary" onClick={() => setVerify(false)}>
               Cancel
             </Button>
             <Button
+              disabled={
+                !!blocking.length ||
+                !completed.length ||
+                approvalEvidence !== sheetFingerprint(completed)
+              }
               onClick={async () => {
-                if (differences.length || !completed.length) {
-                  notify("Resolve all differences before verifying.");
-                  return;
-                }
-                if (
-                  !(await commit(
-                    "Final attendance sheet verified",
-                    month,
-                    (s) => {
-                      s.finalised[month] = {
-                        fingerprint: sheetFingerprint(completed),
-                        at: new Date().toISOString(),
-                      };
-                    },
-                  ))
-                )
-                  return;
-                setVerify(false);
-                change("sheet", "final");
+                const saved = await commit(
+                  "Final attendance sheet verified",
+                  month,
+                  (s) => {
+                    const fresh = reportRows(s).filter(
+                      (r) =>
+                        r.date.startsWith(month) &&
+                        s.sessions.some(
+                          (p) =>
+                            p.id ===
+                              s.assignments.find((a) => a.id === r.id)
+                                ?.sessionId && `${p.date}T${p.end}` <= now,
+                        ),
+                    );
+                    if (
+                      !fresh.length ||
+                      fresh.some(
+                        (r) =>
+                          r.final === undefined ||
+                          r.head === undefined ||
+                          r.assistant === undefined,
+                      ) ||
+                      sheetFingerprint(fresh) !== approvalEvidence
+                    )
+                      throw new Error(
+                        "Records changed. Review the final sheet again.",
+                      );
+                    s.finalised[month] = {
+                      fingerprint: sheetFingerprint(fresh),
+                      at: new Date().toISOString(),
+                    };
+                  },
+                ).catch((cause: unknown) => {
+                  notify(
+                    cause instanceof Error
+                      ? cause.message
+                      : "Unable to approve. Please try again.",
+                  );
+                  return false;
+                });
+                if (saved) setVerify(false);
               }}
             >
-              Verify final sheet
+              Approve all {completed.length} records
             </Button>
           </div>
         </Modal>

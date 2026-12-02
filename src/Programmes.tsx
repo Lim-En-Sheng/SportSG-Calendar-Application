@@ -1,5 +1,6 @@
+import { SessionDetails } from "./SessionDetails";
 import { HEAD_COACH_NAMES } from "./headCoaches";
-import { assignmentBlocks } from "./model";
+import { assignmentBlocks, findProgrammeOverlap, findHeadCoachOverlap } from "./model";
 import {
   readProgrammeFile,
   templateBlob,
@@ -15,9 +16,11 @@ import type { Session } from "./model";
 export function Programmes() {
   const { state, role, commit } = useStore();
   const [query, setQuery] = useState("");
+  const [detail, setDetail] = useState<Session | null>(null);
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState<Session | null>(null);
   const [csvImport, setCsvImport] = useState<CsvImportState | null>(null);
+  const [deleting, setDeleting] = useState<Session | null>(null);
   const adding = params.get("add") === "1";
   function closeEditor() {
     setEditing(null);
@@ -25,6 +28,44 @@ export function Programmes() {
   }
   function closeCsvImport() {
     setCsvImport(null);
+  }
+  function closeDelete() {
+    setDeleting(null);
+  }
+  async function handleDelete() {
+    if (!deleting) return;
+    const hasAssignments = state.assignments.some(
+      (a) => !a.cancelled && a.sessionId === deleting.id,
+    );
+    if (hasAssignments) {
+      // Show a notice that the session has assignments and ask for confirmation to cancel them too
+      if (
+        !(await commit(
+          "Programme deleted (with assignments)",
+          deleting.title,
+          (s) => {
+            // Cancel all assignments for this session
+            s.assignments = s.assignments.map((a) =>
+              a.sessionId === deleting.id ? { ...a, cancelled: true } : a,
+            );
+            s.sessions = s.sessions.filter((p) => p.id !== deleting.id);
+          },
+        ))
+      )
+        return;
+    } else {
+      if (
+        !(await commit(
+          "Programme deleted",
+          deleting.title,
+          (s) => {
+            s.sessions = s.sessions.filter((p) => p.id !== deleting.id);
+          },
+        ))
+      )
+        return;
+    }
+    setDeleting(null);
   }
   const dateFilter = params.get("date");
   const sessionFilter = params.get("session");
@@ -94,9 +135,7 @@ export function Programmes() {
                   <th>Head coach</th>
                   <th>Location</th>
                   <th>Date & time</th>
-                  {role === "Admin" && (
-                    <th className="programme-actions">Actions</th>
-                  )}
+                  <th className="programme-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -115,16 +154,30 @@ export function Programmes() {
                           {s.start}–{s.end}
                         </small>
                       </td>
-                      {role === "Admin" && (
-                        <td className="programme-actions">
-                          <Button
-                            variant="secondary"
-                            onClick={() => setEditing(s)}
-                          >
-                            Edit
-                          </Button>
-                        </td>
-                      )}
+                      <td className="programme-actions">
+                        <Button
+                          variant="secondary"
+                          onClick={() => setDetail(s)}
+                        >
+                          View details
+                        </Button>
+                        {role === "Admin" && (
+                          <>
+                            <Button
+                              variant="secondary"
+                              onClick={() => setEditing(s)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              onClick={() => setDeleting(s)}
+                            >
+                              Remove
+                            </Button>
+                          </>
+                        )}
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -135,6 +188,11 @@ export function Programmes() {
           </div>
         </section>
       ))}
+      {detail && (
+        <Modal title="Session details" onClose={() => setDetail(null)}>
+          <SessionDetails session={detail} />
+        </Modal>
+      )}
       {role === "Admin" && (adding || editing) && (
         <Modal
           title={editing ? "Edit programme" : "Add programme"}
@@ -154,7 +212,30 @@ export function Programmes() {
             onStateChange={setCsvImport}
             onClose={closeCsvImport}
             commit={commit}
+            storeState={state}
           />
+        </Modal>
+      )}
+      {role === "Admin" && deleting && (
+        <Modal title="Remove programme" onClose={closeDelete}>
+          <SessionInfo session={deleting} />
+          <p>
+            {state.assignments.some(
+              (a) => !a.cancelled && a.sessionId === deleting.id,
+            )
+              ? "This session has assigned coaches. Removing it will cancel their assignments."
+              : "This session has no assignments."}
+          </p>
+          <p className="small muted">
+            This action cannot be undone. Attendance records for cancelled
+            assignments will be preserved.
+          </p>
+          <div className="actions">
+            <Button variant="secondary" onClick={closeDelete}>
+              Cancel
+            </Button>
+            <Button onClick={handleDelete}>Remove programme</Button>
+          </div>
         </Modal>
       )}
     </>
@@ -165,11 +246,13 @@ type CsvImportState = { stage: "upload" };
 function CsvImportModal({
   onClose,
   commit,
+  storeState,
 }: {
   state: CsvImportState;
   onStateChange: (s: CsvImportState) => void;
   onClose: () => void;
   commit: ReturnType<typeof useStore>["commit"];
+  storeState: ReturnType<typeof useStore>["state"];
 }) {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -328,6 +411,70 @@ function CsvImportModal({
           <Button
             disabled={busy || !result.validRows.length}
             onClick={async () => {
+              // Check for overlaps before importing
+              const overlapErrors: string[] = [];
+              // Check each row against existing sessions AND other rows in this import
+              for (let i = 0; i < result.validRows.length; i++) {
+                const row = result.validRows[i];
+                // Check against existing sessions
+                const overlap = findProgrammeOverlap(
+                  storeState,
+                  row.venue,
+                  row.date,
+                  row.start,
+                  row.end,
+                );
+                if (overlap) {
+                  overlapErrors.push(
+                    `Row "${row.title}": Another programme "${overlap.title}" is already scheduled at ${row.venue} on ${row.date} from ${overlap.start}–${overlap.end}.`,
+                  );
+                }
+                // Check head coach overlap against existing sessions
+                if (row.headCoachName) {
+                  const hcOverlap = findHeadCoachOverlap(
+                    storeState,
+                    row.headCoachName,
+                    row.date,
+                    row.start,
+                    row.end,
+                  );
+                  if (hcOverlap) {
+                    overlapErrors.push(
+                      `Row "${row.title}": Head coach "${row.headCoachName}" is already deployed at "${hcOverlap.title}" on ${row.date} from ${hcOverlap.start}–${hcOverlap.end}.`,
+                    );
+                  }
+                }
+                // Check against other rows in this import (same batch)
+                for (let j = 0; j < i; j++) {
+                  const other = result.validRows[j];
+                  if (
+                    other.venue === row.venue &&
+                    other.date === row.date &&
+                    row.start < other.end &&
+                    other.start < row.end
+                  ) {
+                    overlapErrors.push(
+                      `Row "${row.title}": Conflicts with Row "${other.title}" — same venue (${row.venue}) on ${row.date} with overlapping time.`,
+                    );
+                  }
+                  if (
+                    row.headCoachName &&
+                    other.headCoachName &&
+                    row.headCoachName.toLowerCase().trim() === other.headCoachName.toLowerCase().trim() &&
+                    other.date === row.date &&
+                    row.start < other.end &&
+                    other.start < row.end
+                  ) {
+                    overlapErrors.push(
+                      `Row "${row.title}": Head coach "${row.headCoachName}" conflicts with Row "${other.title}" — same coach on ${row.date} with overlapping time.`,
+                    );
+                  }
+                }
+              }
+              if (overlapErrors.length > 0) {
+                setError(overlapErrors.join("\n\n"));
+                return;
+              }
               if (
                 await commit(
                   "Programmes imported",
@@ -432,6 +579,42 @@ function ProgrammeEditor({
                   "Coaches needed cannot be less than the number assigned to any timeslot.",
                 );
                 return;
+              }
+            }
+            // Check for programme overlap at same venue and time (for each date)
+            for (const date of dates) {
+              const overlap = findProgrammeOverlap(
+                state,
+                value.venue.trim(),
+                date,
+                value.start,
+                value.end,
+                session?.id,
+              );
+              if (overlap) {
+                setError(
+                  `Another programme "${overlap.title}" is already scheduled at ${value.venue} on ${date} from ${overlap.start}–${overlap.end}.`,
+                );
+                return;
+              }
+            }
+            // Check for head coach overlap (for each date)
+            if (value.headCoachName?.trim()) {
+              for (const date of dates) {
+                const hcOverlap = findHeadCoachOverlap(
+                  state,
+                  value.headCoachName.trim(),
+                  date,
+                  value.start,
+                  value.end,
+                  session?.id,
+                );
+                if (hcOverlap) {
+                  setError(
+                    `Head coach "${value.headCoachName}" is already deployed at "${hcOverlap.title}" on ${date} from ${hcOverlap.start}–${hcOverlap.end}.`,
+                  );
+                  return;
+                }
               }
             }
             if (

@@ -1,5 +1,5 @@
 ﻿import { useState } from "react";
-import { blocks, assignmentBlocks, slotText } from "./model";
+import { blocks, assignmentBlocks, slotText, hasCrossProgrammeOverlap } from "./model";
 import type { Session, Slot } from "./model";
 import { useStore } from "./store";
 import { Button } from "./components";
@@ -142,6 +142,18 @@ export function AssignmentEditor({
                 );
                 return;
               }
+            // Check for cross-programme overlaps (same coach, same date, different programme)
+            for (const coach of state.coaches) {
+              const selected = (choices[coach.id] ?? [])
+                .slice()
+                .sort((a, b) => a.start.localeCompare(b.start));
+              if (selected.length && hasCrossProgrammeOverlap(state, coach.id, session.id, selected)) {
+                setError(
+                  `${coach.name} is assigned to another programme at the same time on ${session.date}.`,
+                );
+                return;
+              }
+            }
             if (
               await commit("Assignments updated", session.title, (s) => {
                 for (const coach of s.coaches) {

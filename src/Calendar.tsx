@@ -1,3 +1,4 @@
+import { SessionDetails } from "./SessionDetails";
 import { isCurrentHeadCoach } from "./headCoaches";
 import { SessionTimeline } from "./SessionTimeline";
 import { useState } from "react";
@@ -152,8 +153,9 @@ export function Calendar() {
                 className="month-control"
                 aria-label="Previous month"
                 onClick={() => {
-                  setMonth(addMonths(month, -1));
-                  setSelected("");
+                  const nextMonth = addMonths(month, -1);
+                  setMonth(nextMonth);
+                  setSelected(format(startOfMonth(nextMonth), "yyyy-MM-dd"));
                 }}
               >
                 ‹
@@ -163,8 +165,9 @@ export function Calendar() {
                 className="month-control"
                 aria-label="Next month"
                 onClick={() => {
-                  setMonth(addMonths(month, 1));
-                  setSelected("");
+                  const nextMonth = addMonths(month, 1);
+                  setMonth(nextMonth);
+                  setSelected(format(startOfMonth(nextMonth), "yyyy-MM-dd"));
                 }}
               >
                 ›
@@ -824,43 +827,7 @@ export function Sessions() {
       )}
       {detail && (
         <Modal title="Session details" onClose={() => setDetail(null)}>
-          <SessionInfo session={detail} />
-          {role === "Assistant Coach" &&
-            (myActiveAssignments(detail).length > 0 ? (
-              <div className="card stack">
-                <Badge>Assigned</Badge>
-                <p>
-                  <strong>Your assigned timeslots:</strong>{" "}
-                  {slotText(myAssignedSlots(detail))}
-                </p>
-              </div>
-            ) : hasCancelledAssignment(detail) ? (
-              <Badge>Cancelled</Badge>
-            ) : (
-              <Badge>Pending</Badge>
-            ))}
-          <p>
-            Assigned coaches:{" "}
-            {state.assignments
-              .filter((a) => a.sessionId === detail.id && !a.cancelled)
-              .map((a) => state.coaches.find((c) => c.id === a.coachId)?.name)
-              .join(", ") || "None"}
-          </p>
-          {role === "Head Coach" &&
-            state.assignments.some(
-              (a) => a.sessionId === detail.id && a.cancelled,
-            ) && (
-              <p>
-                Cancelled assignments:{" "}
-                {state.assignments
-                  .filter((a) => a.sessionId === detail.id && a.cancelled)
-                  .map(
-                    (a) =>
-                      `${state.coaches.find((c) => c.id === a.coachId)?.name} (${slotText(a.slots)})`,
-                  )
-                  .join(", ")}
-              </p>
-            )}
+          <SessionDetails session={detail} />
         </Modal>
       )}
     </>

@@ -6,7 +6,13 @@ import { useStore } from "./store";
 import { AssignmentEditor } from "./AssignmentEditor";
 import { Button, Modal, SessionInfo } from "./components";
 
-export function SessionTimeline({ sessions }: { sessions: Session[] }) {
+export function SessionTimeline({
+  sessions,
+  details = false,
+}: {
+  sessions: Session[];
+  details?: boolean;
+}) {
   const { state, role, coachId } = useStore();
   const assistant = role === "Assistant Coach";
   const [programmeId, setProgrammeId] = useState("");
@@ -60,9 +66,19 @@ export function SessionTimeline({ sessions }: { sessions: Session[] }) {
                     .filter((b) => b.start < slot.end && b.end > slot.start);
                 const coaches = state.coaches.filter(
                   (c) =>
-                    (!assistant || c.id === coachId) &&
+                    (!assistant || details || c.id === coachId) &&
                     (assigned(c.id).length ||
-                      (state.availability[c.id]?.includes(session.date) &&
+                      (!(details && assistant) &&
+                        !(
+                          details &&
+                          state.assignments.some(
+                            (a) =>
+                              a.sessionId === session.id &&
+                              a.coachId === c.id &&
+                              a.cancelled,
+                          )
+                        ) &&
+                        state.availability[c.id]?.includes(session.date) &&
                         !!state.availabilitySubmissions?.[c.id]?.[
                           session.date.slice(0, 7)
                         ] &&
@@ -88,9 +104,11 @@ export function SessionTimeline({ sessions }: { sessions: Session[] }) {
                         </strong>
                         {!coaches.length && (
                           <p className="small muted">
-                            {assistant
-                              ? "You have not submitted availability for this slot."
-                              : "No availability submitted."}
+                            {details
+                              ? "No coaches assigned to this slot."
+                              : assistant
+                                ? "You have not submitted availability for this slot."
+                                : "No availability submitted."}
                           </p>
                         )}
                         <ul className="timeline-coaches">
@@ -131,7 +149,7 @@ export function SessionTimeline({ sessions }: { sessions: Session[] }) {
                 );
               })}
             </ol>
-            {role === "Admin" ? (
+            {details ? null : role === "Admin" ? (
               <Link className="button primary" to="/reports">
                 View reports
               </Link>

@@ -8,6 +8,7 @@ import {
   hours,
   slotKey,
   validateSlots,
+  hasCrossProgrammeOverlap,
 } from "./model";
 import type { Mark, Slot } from "./model";
 
@@ -225,23 +226,10 @@ export function Attendance() {
               const existing = assigned.find((a) => a.coachId === coach);
               if (!problem && existing)
                 problem = validateSlots([...existing.slots, ...slots], session);
-              const overlapsOther = state.assignments.some(
-                (a) =>
-                  !a.cancelled &&
-                  a.coachId === coach &&
-                  a.sessionId !== session.id &&
-                  state.sessions.find((s) => s.id === a.sessionId)?.date ===
-                    session.date &&
-                  a.slots.some((aSlot) =>
-                    slots.some(
-                      (slot) =>
-                        slot.start < aSlot.end && slot.end > aSlot.start,
-                    ),
-                  ),
-              );
-              if (overlapsOther)
-                problem =
-                  "This coach is assigned to another session during these times.";
+              // Check for cross-programme overlaps using shared utility
+              if (hasCrossProgrammeOverlap(state, coach, session.id, slots, existing?.id)) {
+                problem = "This coach is assigned to another programme at the same time on this date.";
+              }
               if (problem) {
                 setError(problem);
                 return;

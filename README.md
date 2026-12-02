@@ -91,16 +91,14 @@ Coach Calendar supports three roles, each with a distinct part in planning and v
 
 ### 📊 Admin reports & reconciliation
 
-- Monthly deployment and attendance overviews with compact table previews.
-- Full sheets with **S/N**, stable record IDs, and record details.
-- Search by coach, programme, or record ID; filter by coach, programme, date, and status.
-- **25, 50, or 100 rows per page**, with continuous numbering and sticky table headers.
-- Exact worked-slot comparison, rather than comparing only the total number of hours.
-- Review missing source records and mismatched attendance.
-- Accept Head Coach hours, accept Assistant Coach hours, or enter corrected slots.
-- Record the Admin's decision, supporting reason, reviewer, and timestamp while retaining both sources.
-- Verify the final attendance sheet and compare it against deployment.
-- Require fresh verification when the underlying evidence changes.
+- One review table with four clickable counts: **Awaiting records**, **Needs review**, **Ready for approval**, and **Approved**. Counts refer to coach-session records.
+- Two tabs: **Attendance review** and **Deployment & attendance**. The combined sheet compares deployed slots with accepted worked slots and hours, highlights timeslot differences even when totals match, and contains approval and export. Future sessions show Upcoming; review and approval cover completed sessions.
+- Missing HC attendance, missing AC timesheets, and missing both records have distinct statuses. Missing evidence blocks approval and is never counted as zero attendance.
+- Search and filter by coach, programme, date, and status. Filters and pagination are retained in the URL; choose 25, 50, or 100 rows per page with sticky headings.
+- Compare original HC and submitted AC timeslots side by side; only differing intervals are highlighted. Internal record IDs are tucked inside details.
+- Accept either source or enter corrected slots, with a required reason. **Save and review next** advances through mismatches in the current filtered view.
+- Final approval shows record and accepted-hour totals for the entire month, regardless of filters. Source revisions require fresh approval; changed evidence cannot be approved from an outdated dialog.
+- One export menu per active sheet: CSV, Excel workbook, or CSV import into Google Sheets. Select filtered or all records, including off-page results. Unapproved downloads are labelled **Draft**.
 
 ### 🏟️ Programme management
 

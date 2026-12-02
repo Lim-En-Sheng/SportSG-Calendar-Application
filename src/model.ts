@@ -92,6 +92,7 @@ export type ReportRow = {
   head?: Slot[];
   assistant?: Slot[];
   source: string;
+  additionReason?: string;
   fingerprint: string;
   resolved?: Resolution;
   final?: Slot[];
@@ -175,6 +176,85 @@ export function assignmentBlocks(a: Assignment, s: Session): Slot[] {
     }),
   );
 }
+
+/** Check if a coach has any assignment overlapping with the given slots on the same date.
+ * Allow overlap if sessions are at different venues. */
+export function hasCrossProgrammeOverlap(
+  state: Pick<State, "assignments" | "sessions">,
+  coachId: string,
+  sessionId: string,
+  slots: Slot[],
+  excludeAssignmentId?: string,
+): boolean {
+  const targetSession = state.sessions.find((s) => s.id === sessionId);
+  if (!targetSession) return false;
+
+  return state.assignments.some((a) => {
+    if (a.cancelled) return false;
+    if (a.coachId !== coachId) return false;
+    if (a.sessionId === sessionId) return false;
+    if (excludeAssignmentId && a.id === excludeAssignmentId) return false;
+
+    const otherSession = state.sessions.find((s) => s.id === a.sessionId);
+    if (!otherSession) return false;
+    // Only check overlaps on the same date (cross-programme same day)
+    if (otherSession.date !== targetSession.date) return false;
+
+    // Allow same-time sessions if venue is different
+    if (otherSession.venue !== targetSession.venue) return false;
+
+    const otherBlocks = assignmentBlocks(a, otherSession);
+    return slots.some((slot) =>
+      otherBlocks.some(
+        (other) => slot.start < other.end && other.start < slot.end,
+      ),
+    );
+  });
+}
+
+/** Check if a new/updated programme would overlap with an existing programme at the same venue and time.
+ * Returns the conflicting session if found, otherwise undefined. */
+export function findProgrammeOverlap(
+  state: Pick<State, "sessions">,
+  venue: string,
+  date: string,
+  start: string,
+  end: string,
+  excludeSessionId?: string,
+): Session | undefined {
+  return state.sessions.find((s) => {
+    if (excludeSessionId && s.id === excludeSessionId) return false;
+    if (s.venue !== venue) return false;
+    if (s.date !== date) return false;
+    // Check time overlap: new session's time range overlaps with existing
+    return start < s.end && s.start < end;
+  });
+}
+
+/** Check if a head coach is already the head coach of another session at the same date and overlapping time.
+ * Returns the conflicting session if found, otherwise undefined. */
+export function findHeadCoachOverlap(
+  state: Pick<State, "sessions">,
+  headCoachName: string,
+  date: string,
+  start: string,
+  end: string,
+  excludeSessionId?: string,
+): Session | undefined {
+  // Find sessions with this head coach on the same date with overlapping time
+  return state.sessions.find((s) => {
+    if (excludeSessionId && s.id === excludeSessionId) return false;
+    if (!s.headCoachName) return false;
+    if (
+      s.headCoachName.toLowerCase().trim() !==
+      headCoachName.toLowerCase().trim()
+    )
+      return false;
+    if (s.date !== date) return false;
+    return start < s.end && s.start < end;
+  });
+}
+
 export function canVerify(s: Session, now: string) {
   // Both strings are SGT wall-clock ISO values, independent of the browser timezone.
   return now.slice(0, 7) === s.date.slice(0, 7) && `${s.date}T${s.end}` <= now;
@@ -237,7 +317,8 @@ export function reportRows(state: State): ReportRow[] {
         programme: s.title,
         date: s.date,
         venue: s.venue,
-        assigned: a.lastMinute ? [] : a.slots,
+        assigned: a.slots,
+        additionReason: a.lastMinute ? a.reason : undefined,
         head,
         assistant,
         source: a.lastMinute ? "Last-minute cover" : "Head Coach",
