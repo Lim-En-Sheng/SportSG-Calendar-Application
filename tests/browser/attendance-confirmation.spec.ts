@@ -43,7 +43,7 @@ test("HC tabs and AC attendance confirmation only requests a reason after mismat
     await page.getByRole("button", { name: "Log in", exact: true }).click();
   }
   await login("head");
-  await page.getByRole("link", { name: "My programmes", exact: true }).click();
+  await page.getByRole("link", { name: "My sessions", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Pending", exact: true }),
   ).toHaveCount(0);

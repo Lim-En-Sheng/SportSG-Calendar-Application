@@ -8,7 +8,10 @@ export interface ErrorBoundaryState {
   error: Error | null;
 }
 
-export class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, ErrorBoundaryState> {
+export class ErrorBoundary extends Component<
+  { children: ReactNode; fallback?: ReactNode },
+  ErrorBoundaryState
+> {
   constructor(props: { children: ReactNode; fallback?: ReactNode }) {
     super(props);
     this.state = { hasError: false, error: null };
@@ -41,34 +44,55 @@ function ErrorRecovery({ error }: { error: Error | null }) {
   };
 
   const handleBackToCalendar = () => {
-    window.location.href = "/calendar";
+    window.location.href = `${import.meta.env.BASE_URL}calendar`;
   };
 
   return (
     <div className="error-recovery" role="alert">
       <div className="error-recovery-card">
         <div className="error-icon" aria-hidden="true">
-          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            width="64"
+            height="64"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <circle cx="12" cy="12" r="10" />
             <line x1="12" y1="8" x2="12" y2="12" />
             <line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
         </div>
         <h2>Something went wrong</h2>
-        <p className="error-message">An unexpected error occurred. Your data is safe.</p>
+        <p className="error-message">
+          An unexpected error occurred. Your data is safe.
+        </p>
         {error && showDetails && (
           <details className="error-details">
             <summary>Show error details</summary>
-            <pre>{error.message}\n{error.stack}</pre>
+            <pre>
+              {error.message}\n{error.stack}
+            </pre>
           </details>
         )}
         {error && (
-          <Button variant="link" className="toggle-details" onClick={() => setShowDetails(!showDetails)}>
+          <Button
+            variant="link"
+            className="toggle-details"
+            onClick={() => setShowDetails(!showDetails)}
+          >
             {showDetails ? "Hide details" : "Show details"}
           </Button>
         )}
         <div className="error-actions">
-          <Button variant="secondary" onClick={handleBackToCalendar} className="error-action-button">
+          <Button
+            variant="secondary"
+            onClick={handleBackToCalendar}
+            className="error-action-button"
+          >
             Back to calendar
           </Button>
           <Button onClick={handleReload} className="error-action-button">

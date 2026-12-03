@@ -9,11 +9,13 @@ import { Button, Modal, SessionInfo } from "./components";
 export function SessionTimeline({
   sessions,
   details = false,
+  onAvailability,
 }: {
   sessions: Session[];
   details?: boolean;
+  onAvailability?: (session: Session) => void;
 }) {
-  const { state, role, coachId } = useStore();
+  const { state, role, coachId, now } = useStore();
   const assistant = role === "Assistant Coach";
   const [programmeId, setProgrammeId] = useState("");
   const ordered = [...sessions].sort((a, b) => a.start.localeCompare(b.start));
@@ -166,14 +168,30 @@ export function SessionTimeline({
                 </Link>
               </div>
             ) : (
-              <Link
-                className="button primary"
-                to={`${assignments.some((a) => a.coachId === coachId) ? "/sessions" : "/programmes"}?session=${encodeURIComponent(session.id)}`}
-              >
-                {assignments.some((a) => a.coachId === coachId)
-                  ? "View my session"
-                  : "View programme"}
-              </Link>
+              <div className="actions wrap">
+                <Link
+                  className="button primary"
+                  to={`${assignments.some((a) => a.coachId === coachId) ? "/sessions" : "/programmes"}?session=${encodeURIComponent(session.id)}${session.date + "T" + session.end <= now ? "&tab=Completed" : ""}`}
+                >
+                  {assignments.some((a) => a.coachId === coachId)
+                    ? "View my session"
+                    : "View programme"}
+                </Link>
+                {onAvailability &&
+                  !assignments.some((a) => a.coachId === coachId) && (
+                    <Button
+                      variant="secondary"
+                      disabled={session.date < now.slice(0, 10)}
+                      onClick={() => onAvailability(session)}
+                    >
+                      {state.availability[coachId]?.includes(session.date) &&
+                      (state.availabilitySlots?.[coachId]?.[session.id]
+                        ?.length ?? 1) > 0
+                        ? "Update availability"
+                        : "Add availability"}
+                    </Button>
+                  )}
+              </div>
             )}
           </section>
         );

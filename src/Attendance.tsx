@@ -31,7 +31,7 @@ export function Attendance() {
   ]);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-  if (!session)
+  if (!session || session.cancelled)
     return (
       <div className="card empty">
         Session not found. <Link to="/calendar">Back to calendar</Link>
@@ -227,8 +227,17 @@ export function Attendance() {
               if (!problem && existing)
                 problem = validateSlots([...existing.slots, ...slots], session);
               // Check for cross-programme overlaps using shared utility
-              if (hasCrossProgrammeOverlap(state, coach, session.id, slots, existing?.id)) {
-                problem = "This coach is assigned to another programme at the same time on this date.";
+              if (
+                hasCrossProgrammeOverlap(
+                  state,
+                  coach,
+                  session.id,
+                  slots,
+                  existing?.id,
+                )
+              ) {
+                problem =
+                  "This coach is assigned to another programme at the same time on this date.";
               }
               if (problem) {
                 setError(problem);

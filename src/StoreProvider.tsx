@@ -1,6 +1,7 @@
+import { Context } from "./store";
 import { cloudEnabled, cloudLabel } from "./dataConfig";
 import { listenShared, saveShared, cloudError } from "./cloudStore";
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { ReactNode } from "react";
 import { removeLegacyDemo } from "./migrations";
 import { seed, sgtNow } from "./model";
@@ -47,24 +48,6 @@ function read(): State {
   }
   return seed();
 }
-type Store = {
-  state: State;
-  role: Role;
-  signedIn: boolean;
-  signIn: (r: Role, id?: string) => void;
-  signOut: () => void;
-  coachId: string;
-
-  now: string;
-  notice: string;
-  notify: (s: string) => void;
-  commit: (
-    action: string,
-    detail: string,
-    fn: (s: State) => void,
-  ) => Promise<boolean>;
-};
-const Context = createContext<Store | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(() => (cloudEnabled ? seed() : read()));
   const [connection, setConnection] = useState(
@@ -218,9 +201,4 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       </fieldset>
     </Context.Provider>
   );
-}
-export function useStore() {
-  const store = useContext(Context);
-  if (!store) throw new Error("StoreProvider missing");
-  return store;
 }

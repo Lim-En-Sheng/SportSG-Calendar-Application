@@ -64,7 +64,8 @@ test("Figma calendar layout, editable assignments and month navigation", async (
     .getByRole("checkbox", { name: /Aisyah Rahman/ })
     .first()
     .check();
-  await page.getByRole("button", { name: "Submit assignments" }).click();
+  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Assigned coaches 4/10" }),
   ).toBeVisible();

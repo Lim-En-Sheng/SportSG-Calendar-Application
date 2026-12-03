@@ -507,8 +507,7 @@ export function Reports() {
       {sheet === "attendance" && (
         <p className="muted">
           Outstanding records appear first. Missing records are awaiting
-          submission, not zero attendance. Future sessions appear in Deployment
-          &amp; attendance.
+          submission, not zero attendance. Future sessions appear in Approval.
         </p>
       )}
       {sheet === "deployment" && (

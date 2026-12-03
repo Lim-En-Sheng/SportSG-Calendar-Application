@@ -92,7 +92,7 @@ Coach Calendar supports three roles, each with a distinct part in planning and v
 ### 📊 Admin reports & reconciliation
 
 - One review table with four clickable counts: **Awaiting records**, **Needs review**, **Ready for approval**, and **Approved**. Counts refer to coach-session records.
-- Two tabs: **Attendance review** and **Deployment & attendance**. The combined sheet compares deployed slots with accepted worked slots and hours, highlights timeslot differences even when totals match, and contains approval and export. Future sessions show Upcoming; review and approval cover completed sessions.
+- Two tabs: **Attendance review** and **Approval**. The combined sheet compares deployed slots with accepted worked slots and hours, highlights timeslot differences even when totals match, and contains approval and export. Future sessions show Upcoming; review and approval cover completed sessions.
 - Missing HC attendance, missing AC timesheets, and missing both records have distinct statuses. Missing evidence blocks approval and is never counted as zero attendance.
 - Search and filter by coach, programme, date, and status. Filters and pagination are retained in the URL; choose 25, 50, or 100 rows per page with sticky headings.
 - Compare original HC and submitted AC timeslots side by side; only differing intervals are highlighted. Internal record IDs are tucked inside details.

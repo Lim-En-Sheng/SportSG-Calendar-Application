@@ -3,6 +3,7 @@ export type Slot = { start: string; end: string };
 export type Mark = "Present" | "Absent" | "Not marked";
 export type Coach = { id: string; name: string };
 export type Session = {
+  cancelled?: boolean;
   headCoachName?: string;
   id: string;
   title: string;
@@ -223,6 +224,7 @@ export function findProgrammeOverlap(
   excludeSessionId?: string,
 ): Session | undefined {
   return state.sessions.find((s) => {
+    if (s.cancelled) return false;
     if (excludeSessionId && s.id === excludeSessionId) return false;
     if (s.venue !== venue) return false;
     if (s.date !== date) return false;
@@ -243,6 +245,7 @@ export function findHeadCoachOverlap(
 ): Session | undefined {
   // Find sessions with this head coach on the same date with overlapping time
   return state.sessions.find((s) => {
+    if (s.cancelled) return false;
     if (excludeSessionId && s.id === excludeSessionId) return false;
     if (!s.headCoachName) return false;
     if (

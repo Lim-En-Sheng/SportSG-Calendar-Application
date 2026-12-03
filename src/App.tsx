@@ -17,7 +17,8 @@ import { Timesheet } from "./Timesheet";
 import { Reports } from "./Reports";
 import { Coaches, Programmes } from "./Programmes";
 import { Button, Modal } from "./components";
-import { StoreProvider, useStore } from "./store";
+import { useStore } from "./store";
+import { StoreProvider } from "./StoreProvider";
 import type { Role } from "./model";
 import { Login } from "./Login";
 import { ErrorBoundary } from "./components";
@@ -63,11 +64,7 @@ function Shell() {
         </NavLink>
         <nav aria-label="Primary navigation">
           <NavLink to="/calendar">Calendar</NavLink>
-          {role !== "Admin" && (
-            <NavLink to="/sessions">
-              {role === "Head Coach" ? "My programmes" : "My sessions"}
-            </NavLink>
-          )}
+          {role !== "Admin" && <NavLink to="/sessions">My sessions</NavLink>}
           <NavLink to="/programmes">Programmes</NavLink>
           {role !== "Assistant Coach" && (
             <NavLink to="/coaches">Coaches</NavLink>

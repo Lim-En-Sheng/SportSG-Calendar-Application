@@ -121,7 +121,7 @@ test("missing sources, one table, filtering and draft export", async ({
       .split(/\r?\n/),
   ).toHaveLength(8);
   await page
-    .getByRole("button", { name: "Deployment & attendance", exact: true })
+    .getByRole("button", { name: "Approval", exact: true })
     .click();
   await expect(
     page.getByText(
@@ -165,7 +165,7 @@ test("resolve next, approve all and invalidate approval after source revision", 
     .getByRole("button", { name: "Save resolution", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Deployment & attendance", exact: true })
+    .getByRole("button", { name: "Approval", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Approve final attendance", exact: true })
@@ -247,7 +247,7 @@ test("future sessions are deployment-only and zero hours are distinct from missi
   ).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(2);
   await page
-    .getByRole("button", { name: "Deployment & attendance", exact: true })
+    .getByRole("button", { name: "Approval", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Approve final attendance", exact: true })
@@ -257,7 +257,7 @@ test("future sessions are deployment-only and zero hours are distinct from missi
   );
   await page.getByRole("button", { name: "Approve all 1 records" }).click();
   await page
-    .getByRole("button", { name: "Deployment & attendance", exact: true })
+    .getByRole("button", { name: "Approval", exact: true })
     .click();
   await expect(page.getByRole("row")).toHaveCount(3);
   await expect(page.locator(".report-status").filter({hasText:"Upcoming"})).toBeVisible();
@@ -282,7 +282,7 @@ test("last-minute deployment shows actual slots and keeps reason separate", asyn
   });
   await page.reload();
   await page
-    .getByRole("button", { name: "Deployment & attendance", exact: true })
+    .getByRole("button", { name: "Approval", exact: true })
     .click();
   const row = page.getByRole("row").filter({ hasText: "Programme 0" });
   await expect(row).toContainText("09:00–10:00, 10:15–11:15");
@@ -326,7 +326,7 @@ test("combined sheet highlights different slots even when total hours match", as
     .getByRole("button", { name: "Save resolution", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Deployment & attendance", exact: true })
+    .getByRole("button", { name: "Approval", exact: true })
     .click();
   await expect(page.locator(".report-tabs button")).toHaveCount(2);
   const row = page.getByRole("row").filter({ hasText: "Programme 0" });

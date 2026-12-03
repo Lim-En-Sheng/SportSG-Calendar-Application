@@ -92,7 +92,7 @@ test("head coach programmes and availability timeline", async ({ page }) => {
       .getByRole("heading", { name: "Assign coaches by timeslot" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await page.getByRole("link", { name: "My programmes", exact: true }).click();
+  await page.getByRole("link", { name: "My sessions", exact: true }).click();
   await expect(
     page.getByText("No assistants yet", { exact: true }),
   ).toBeVisible();

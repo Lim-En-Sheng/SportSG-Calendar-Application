@@ -104,7 +104,8 @@ test("programme availability uses hourly slots and confirmed links open My sessi
   await expect(
     page.getByRole("checkbox", { name: "Ryan Coo, 09:00–10:00", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Submit assignments" }).click();
+  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("coach-calendar-v1")!),
   );

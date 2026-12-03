@@ -53,7 +53,7 @@ for (const account of ["head", "admin", "c2", "c5", "c1"]) {
       .getByRole("link", {
         name:
           account === "head"
-            ? "My programmes"
+            ? "My sessions"
             : account === "c2" || account === "c1"
               ? "My sessions"
               : "Programmes",
@@ -62,7 +62,7 @@ for (const account of ["head", "admin", "c2", "c5", "c1"]) {
       .click();
     if (account === "c1")
       await page
-        .getByRole("button", { name: "Cancelled", exact: true })
+        .getByRole("button", { name: "Cancelled sessions", exact: true })
         .click();
     await page
       .getByRole("button", { name: "View details", exact: true })
@@ -71,7 +71,13 @@ for (const account of ["head", "admin", "c2", "c5", "c1"]) {
     await expect(dialog).toContainText("Ryan Coo");
     await expect(dialog).toContainText("Priya Nair");
     await expect(dialog).not.toContainText("Aisyah Rahman");
-    await expect(dialog).not.toContainText("Cancelled");
+    if (account === "c1") {
+      await expect(dialog).toContainText("Reason: Unassigned to the session");
+      await expect(dialog.getByRole("heading",{name:"Current team",exact:true})).toBeVisible();
+    } else {
+      await expect(dialog).not.toContainText("Reason: Unassigned to the session");
+      await expect(dialog.getByRole("heading",{name:"Current team",exact:true})).toHaveCount(0);
+    }
     const timeline = dialog.getByRole("region", {
       name: "Team session timeline",
     });

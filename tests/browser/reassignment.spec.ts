@@ -40,7 +40,8 @@ test("AC sees current timeslots after assignment, cancellation and reassignment"
   await page
     .getByRole("checkbox", { name: "Ryan Coo, 09:00–10:00", exact: true })
     .check();
-  await page.getByRole("button", { name: "Submit assignments" }).click();
+  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
   await login("c2");
   await page.getByRole("link", { name: "My sessions", exact: true }).click();
   await expect(page.locator(".assigned-timeslots")).toHaveText(
@@ -51,7 +52,8 @@ test("AC sees current timeslots after assignment, cancellation and reassignment"
   await page
     .getByRole("checkbox", { name: "Ryan Coo, 09:00–10:00", exact: true })
     .uncheck();
-  await page.getByRole("button", { name: "Submit assignments" }).click();
+  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
   await login("c2");
   await page.getByRole("link", { name: "My sessions", exact: true }).click();
   await expect(
@@ -66,7 +68,8 @@ test("AC sees current timeslots after assignment, cancellation and reassignment"
   await page
     .getByRole("checkbox", { name: "Ryan Coo, 10:15–11:15", exact: true })
     .check();
-  await page.getByRole("button", { name: "Submit assignments" }).click();
+  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
   await login("c2");
   await page.getByRole("link", { name: "My sessions", exact: true }).click();
   await expect(page.locator(".assigned-timeslots")).toHaveText(

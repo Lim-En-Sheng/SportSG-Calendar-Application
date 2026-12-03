@@ -260,10 +260,8 @@
 }
 .day.selected {
   border: 2px solid var(--red);
-  box-shadow: 0 0 0 1px var(--red);
-  background: var(--pale-red);
+  background: white;
 }
-.day.deployed.selected,
 .day.available {
   --date-fill: var(--success-tint);
 }
@@ -925,7 +923,7 @@ textarea {
   }
   .tabs .button {
     min-width: 0;
-    flex: 1;
+    flex: 1 1 140px;
     padding: 10px;
   }
   .session-row .grow {
@@ -1176,6 +1174,12 @@ button.login-role:hover {
 .day.assigned-date {
   --date-fill: var(--success-tint);
 }
+.day.pending-date.selected,
+.day.assigned-date.selected,
+.day.change-pending-date.selected {
+  border: 2px solid var(--red);
+  background: white;
+}
 /* Keep historical sessions readable and selectable, with past dates muted. */
 .day.past,
 .day.past:hover {
@@ -1187,8 +1191,8 @@ button.login-role:hover {
   color: var(--muted);
 }
 .day.past.selected {
-  border-color: var(--muted);
-  box-shadow: 0 0 0 1px var(--muted);
+  border: 2px solid var(--muted);
+  background: white;
 }
 .programme-actions {
   text-align: right;
@@ -1249,8 +1253,10 @@ button.login-role:hover {
 }
 .day.change-pending-date {
   --date-fill: var(--soft-red);
-  border-color: var(--red);
-  color: var(--deep-red);
+  border-color: var(--border);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  background: white;
 }
 .mini-session .request-title {
   padding: 0;
@@ -1774,8 +1780,7 @@ button.login-role:hover {
 
 .week-day-button.selected {
   border: 2px solid var(--red);
-  box-shadow: 0 0 0 1px var(--red);
-  background: var(--pale-red);
+  background: white;
 }
 
 .week-day-button.today:not(.selected) {
@@ -1796,6 +1801,11 @@ button.login-role:hover {
   color: var(--muted);
 }
 
+.week-day-button.past.selected {
+  border: 2px solid var(--muted);
+  background: white;
+}
+
 .week-day-button.has-events {
   /* Has sessions on this date */
 }
@@ -1812,8 +1822,19 @@ button.login-role:hover {
 
 .week-day-button.change-pending {
   --date-fill: var(--soft-red);
-  border-color: var(--red);
+  border-color: var(--border);
+  border: 1px solid var(--border);
+  background: white;
 }
+
+.week-day-button.pending.selected,
+.week-day-button.assigned.selected,
+.week-day-button.change-pending.selected {
+  border: 2px solid var(--red);
+  background: white;
+}
+
+
 
 .week-day-name {
   font-size: 11px;
@@ -2021,3 +2042,27 @@ button.login-role:hover {
     font-size: 10px;
   }
 }
+.assignment-comparison-heading, .assignment-comparison-row { display:grid; grid-template-columns:48px minmax(0,1fr) minmax(0,1fr); gap:12px; }
+.assignment-comparison-heading { align-items:center; padding-bottom:12px; }
+.assignment-comparison-heading h4 { margin:0; }
+.assignment-comparison-heading small {display:block; font-weight:400; color:var(--slate); margin-top:4px;}
+.assignment-comparison-time { display:flex; flex-direction:column; justify-content:space-between; padding:12px 0; font-size:12px; font-variant-numeric:tabular-nums; }
+.assignment-comparison-block { border:1px solid var(--border); border-left:3px solid #b2bbb5; border-radius:8px; padding:12px; min-width:0; }
+.assignment-comparison-block h5 { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; margin:0 0 12px; font-size:14px; }
+.assignment-comparison-block h5 span {font-weight:400;}
+.assignment-comparison-block ul { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+.assignment-preview-coach { display:grid; gap:4px; padding:10px; border-radius:6px; overflow-wrap:anywhere; }
+.assignment-preview-coach span, .assignment-preview-coach small { font-size:12px; }
+.assignment-preview-coach.unchanged { background:#f1f3f2; color:#4a5750; }
+.assignment-preview-coach.removed { background:#fde8e8; color:#8a2727; }
+.assignment-preview-coach.added { background:#dff3e7; color:#215b3b; }
+.assignment-comparison-break { margin:8px 0 8px 60px; padding:8px 12px; border-left:2px dashed var(--border); color:var(--slate); font-size:12px; }
+@media(max-width:560px) {
+ .assignment-comparison-heading {display:none;}
+ .assignment-comparison-row {grid-template-columns:42px minmax(0,1fr);gap:8px;}
+ .assignment-comparison-time {grid-row:span 2;}
+ .assignment-comparison-block {grid-column:2;}
+ .assignment-comparison-break {margin-left:50px;}
+}
+.sessions-month-navigation { margin:20px 0; justify-content:flex-start; gap:16px; }
+.sessions-month-navigation h2 { margin:0; min-width:170px; text-align:center; }

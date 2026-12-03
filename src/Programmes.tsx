@@ -1,6 +1,10 @@
 import { SessionDetails } from "./SessionDetails";
 import { HEAD_COACH_NAMES } from "./headCoaches";
-import { assignmentBlocks, findProgrammeOverlap, findHeadCoachOverlap } from "./model";
+import {
+  assignmentBlocks,
+  findProgrammeOverlap,
+  findHeadCoachOverlap,
+} from "./model";
 import {
   readProgrammeFile,
   templateBlob,
@@ -34,37 +38,24 @@ export function Programmes() {
   }
   async function handleDelete() {
     if (!deleting) return;
-    const hasAssignments = state.assignments.some(
-      (a) => !a.cancelled && a.sessionId === deleting.id,
-    );
-    if (hasAssignments) {
-      // Show a notice that the session has assignments and ask for confirmation to cancel them too
-      if (
-        !(await commit(
-          "Programme deleted (with assignments)",
-          deleting.title,
-          (s) => {
-            // Cancel all assignments for this session
-            s.assignments = s.assignments.map((a) =>
-              a.sessionId === deleting.id ? { ...a, cancelled: true } : a,
-            );
-            s.sessions = s.sessions.filter((p) => p.id !== deleting.id);
-          },
-        ))
-      )
-        return;
-    } else {
-      if (
-        !(await commit(
-          "Programme deleted",
-          deleting.title,
-          (s) => {
-            s.sessions = s.sessions.filter((p) => p.id !== deleting.id);
-          },
-        ))
-      )
-        return;
-    }
+    if (
+      !(await commit("Programme cancelled", deleting.title, (s) => {
+        const session = s.sessions.find((p) => p.id === deleting.id);
+        if (session) session.cancelled = true;
+        for (const assignment of s.assignments) {
+          if (assignment.sessionId === deleting.id) assignment.cancelled = true;
+        }
+        s.requests = s.requests.map((request) =>
+          request.status === "Pending" &&
+          s.assignments.some(
+            (a) => a.id === request.assignmentId && a.sessionId === deleting.id,
+          )
+            ? { ...request, status: "Rejected" }
+            : request,
+        );
+      }))
+    )
+      return;
     setDeleting(null);
   }
   const dateFilter = params.get("date");
@@ -72,6 +63,7 @@ export function Programmes() {
   const programmes = state.sessions
     .filter(
       (s) =>
+        !s.cancelled &&
         (!dateFilter || s.date === dateFilter) &&
         (!sessionFilter || s.id === sessionFilter) &&
         `${s.title} ${s.venue}`.toLowerCase().includes(query.toLowerCase()),
@@ -227,8 +219,9 @@ export function Programmes() {
               : "This session has no assignments."}
           </p>
           <p className="small muted">
-            This action cannot be undone. Attendance records for cancelled
-            assignments will be preserved.
+            This action cannot be undone. The session will remain in
+            cancellation history. Attendance records for cancelled assignments
+            will be preserved.
           </p>
           <div className="actions">
             <Button variant="secondary" onClick={closeDelete}>
@@ -460,7 +453,8 @@ function CsvImportModal({
                   if (
                     row.headCoachName &&
                     other.headCoachName &&
-                    row.headCoachName.toLowerCase().trim() === other.headCoachName.toLowerCase().trim() &&
+                    row.headCoachName.toLowerCase().trim() ===
+                      other.headCoachName.toLowerCase().trim() &&
                     other.date === row.date &&
                     row.start < other.end &&
                     other.start < row.end
