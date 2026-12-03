@@ -10,17 +10,14 @@ A coaching operations web application that brings programme scheduling, coach as
 
 [Get started](#-get-started) · [Features](#-what-you-can-do) · [Workflow](#-how-attendance-becomes-a-verified-record) · [Demo](#-try-the-demo) · [Development](#-development)
 
+[Open Coach Calendar on Vercel](https://sport-sg-calendar-application.vercel.app/)
+
 </div>
 
 ---
 
 > **Project status — Functional local prototype**  
 > Shared demo data uses Supabase. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for setup and local development. Login is still a demo account selector; authenticated role enforcement and connected spreadsheet accounts are not implemented.
-
-## OpenAI site hosted app
-
-Access the demo web application here, do note that data added on the application is kept locally
-https://sports-sg-coach-calendar.tiffanylamxy.chatgpt.site/
 
 ## ✨ What you can do
 
@@ -317,10 +314,9 @@ The placeholder brand is named **Coach Calendar**. Session times follow the newe
 
 </details>
 
-### Local data and publishing
+### Local data
 
 `src/Login.tsx` defines login; `src/migrations.ts` removes legacy demo records. `tests/fixture.ts` contains historical scenarios used only by tests.
 
 Application records use `coach-calendar-v1` in local storage. Account preferences use `coach-calendar-view` and demo sign-in uses `coach-calendar-signed-in` in session storage. Data is not shared across browsers or users.
 
-Local edits and GitHub pushes do not automatically update the public site. Build and redeploy to publish changes; `.openai/hosting.json` identifies the existing Sites project.
