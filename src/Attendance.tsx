@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "./unsavedChanges";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button, Heading, Modal, SessionInfo, SlotsEditor } from "./components";
@@ -30,7 +31,14 @@ export function Attendance() {
     { start: "10:00", end: "11:00" },
   ]);
   const [reason, setReason] = useState("");
+  const [addBaseline, setAddBaseline] = useState("");
+  const addUnsaved = useUnsavedChanges(
+    add && JSON.stringify({ coach, slots, reason }) !== addBaseline,
+  );
   const [error, setError] = useState("");
+  const unsaved = useUnsavedChanges(
+    Object.keys(marks).length > 0 || notesChanged,
+  );
   if (!session || session.cancelled)
     return (
       <div className="card empty">
@@ -45,6 +53,13 @@ export function Attendance() {
   const openAdd = () => {
     setSlots([{ start: session.start, end: blocks(session)[0].end }]);
     setError("");
+    setAddBaseline(
+      JSON.stringify({
+        coach,
+        slots: [{ start: session.start, end: blocks(session)[0].end }],
+        reason,
+      }),
+    );
     setAdd(true);
   };
   async function save() {
@@ -59,13 +74,14 @@ export function Attendance() {
       }))
     )
       return;
+    unsaved.saved();
     setMarks({});
     setNotesChanged(false);
   }
   return (
     <>
       <Link className="text-link" to="/calendar">
-        Back to assigned coaches
+        Back to calendar
       </Link>
       <Heading
         title="Take coach attendance"
@@ -77,7 +93,7 @@ export function Attendance() {
           Attendance opens when this session starts.
         </div>
       )}
-      <section className="card stack">
+      <section className="card stack" ref={unsaved.ref}>
         <div className="row between">
           <h2>Attendance by hour</h2>
           <Button disabled={!started} onClick={openAdd}>
@@ -200,6 +216,7 @@ export function Attendance() {
           <Button
             variant="secondary"
             onClick={() => {
+              if (!unsaved.discard()) return;
               setMarks({});
               setNotes(state.attendance[assigned[0]?.id]?.notes ?? "");
               setNotesChanged(false);
@@ -220,6 +237,7 @@ export function Attendance() {
         <Modal title="Add a last-minute coach" onClose={() => setAdd(false)}>
           <SessionInfo session={session} />
           <form
+            ref={addUnsaved.ref}
             onSubmit={async (e) => {
               e.preventDefault();
               let problem = validateSlots(slots, session);
@@ -277,6 +295,7 @@ export function Attendance() {
                 ))
               )
                 return;
+              addUnsaved.saved();
               setAdd(false);
             }}
           >
@@ -316,7 +335,12 @@ export function Attendance() {
               </p>
             )}
             <div className="actions">
-              <Button variant="secondary" onClick={() => setAdd(false)}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (addUnsaved.discard()) setAdd(false);
+                }}
+              >
                 Cancel
               </Button>
               <Button type="submit">Add coach & worked slot</Button>

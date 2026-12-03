@@ -12,6 +12,6 @@ for(const account of ['head','c2'])test(`session month controls for ${account}`,
  await page.getByRole('button',{name:'Next month',exact:true}).click();await expect(page.getByRole('heading',{name:'January 2027',exact:true})).toBeVisible();await expect(page.getByText('jan programme',{exact:true})).toBeVisible();
  await page.reload();await expect(page.getByText('jan programme',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Current month',exact:true}).click();await page.getByRole('button',{name:'Previous month',exact:true}).click();await page.getByRole('button',{name:'Completed',exact:true}).click();
- await expect(page.getByRole('heading',{name:'November 2026',exact:true})).toBeVisible();await expect(page.getByText('past programme',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'November 2026',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'past programme',exact:true})).toBeVisible();
  await page.goto('/sessions?session=jan');await expect(page.getByRole('heading',{name:'January 2027',exact:true})).toBeVisible();await expect(page.getByText('jan programme',{exact:true})).toBeVisible();
 });

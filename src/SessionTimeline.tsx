@@ -1,3 +1,4 @@
+import { SessionStatus } from "./SessionStatus";
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { blocks, slotText } from "./model";
@@ -55,10 +56,60 @@ export function SessionTimeline({
         return (
           <section key={session.id} aria-label={`${session.title} timeline`}>
             <h3>{session.title}</h3>
+            {!details && (
+              <>
+                <p className="small">
+                  {session.date} ? {session.start}?{session.end} ? SGT
+                </p>
+                <SessionStatus session={session} />
+              </>
+            )}
             <p className="small muted">
               {session.venue} · Head coach:{" "}
               {session.headCoachName || "Not assigned"}
             </p>
+            {details ? null : role === "Admin" ? (
+              <Link className="button primary" to="/reports">
+                View reports
+              </Link>
+            ) : !assistant ? (
+              <div className="actions">
+                <Button onClick={() => setEditing(session.id)}>
+                  Update assignments
+                </Button>
+                <Link
+                  className="button primary"
+                  to={`/attendance/${session.id}`}
+                >
+                  Take attendance
+                </Link>
+              </div>
+            ) : (
+              <div className="actions wrap">
+                <Link
+                  className="button primary"
+                  to={`${assignments.some((a) => a.coachId === coachId) ? "/sessions" : "/programmes"}?session=${encodeURIComponent(session.id)}${session.date + "T" + session.end <= now ? "&tab=Completed" : ""}`}
+                >
+                  {assignments.some((a) => a.coachId === coachId)
+                    ? "View my session"
+                    : "View programme"}
+                </Link>
+                {onAvailability &&
+                  !assignments.some((a) => a.coachId === coachId) && (
+                    <Button
+                      variant="secondary"
+                      disabled={session.date < now.slice(0, 10)}
+                      onClick={() => onAvailability(session)}
+                    >
+                      {state.availability[coachId]?.includes(session.date) &&
+                      (state.availabilitySlots?.[coachId]?.[session.id]
+                        ?.length ?? 1) > 0
+                        ? "Update availability"
+                        : "Add availability"}
+                    </Button>
+                  )}
+              </div>
+            )}
             <ol className="timeline-blocks">
               {slots.map((slot, index) => {
                 const assigned = (id: string) =>
@@ -151,48 +202,6 @@ export function SessionTimeline({
                 );
               })}
             </ol>
-            {details ? null : role === "Admin" ? (
-              <Link className="button primary" to="/reports">
-                View reports
-              </Link>
-            ) : !assistant ? (
-              <div className="actions">
-                <Button onClick={() => setEditing(session.id)}>
-                  Update assignments
-                </Button>
-                <Link
-                  className="button primary"
-                  to={`/attendance/${session.id}`}
-                >
-                  Take attendance
-                </Link>
-              </div>
-            ) : (
-              <div className="actions wrap">
-                <Link
-                  className="button primary"
-                  to={`${assignments.some((a) => a.coachId === coachId) ? "/sessions" : "/programmes"}?session=${encodeURIComponent(session.id)}${session.date + "T" + session.end <= now ? "&tab=Completed" : ""}`}
-                >
-                  {assignments.some((a) => a.coachId === coachId)
-                    ? "View my session"
-                    : "View programme"}
-                </Link>
-                {onAvailability &&
-                  !assignments.some((a) => a.coachId === coachId) && (
-                    <Button
-                      variant="secondary"
-                      disabled={session.date < now.slice(0, 10)}
-                      onClick={() => onAvailability(session)}
-                    >
-                      {state.availability[coachId]?.includes(session.date) &&
-                      (state.availabilitySlots?.[coachId]?.[session.id]
-                        ?.length ?? 1) > 0
-                        ? "Update availability"
-                        : "Add availability"}
-                    </Button>
-                  )}
-              </div>
-            )}
           </section>
         );
       })}

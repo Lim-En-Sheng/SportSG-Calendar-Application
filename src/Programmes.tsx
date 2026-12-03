@@ -1,3 +1,5 @@
+import { useUnsavedChanges } from "./unsavedChanges";
+import { SessionStatus } from "./SessionStatus";
 import { SessionDetails } from "./SessionDetails";
 import { HEAD_COACH_NAMES } from "./headCoaches";
 import {
@@ -135,7 +137,10 @@ export function Programmes() {
                   .filter((s) => s.date === date)
                   .map((s) => (
                     <tr key={s.id}>
-                      <td>{s.title}</td>
+                      <td>
+                        <div>{s.title}</div>
+                        <SessionStatus session={s} />
+                      </td>
                       <td>{s.capacity} pax</td>
                       <td>{s.level}</td>
                       <td>{s.headCoachName || "Not assigned"}</td>
@@ -518,6 +523,10 @@ function ProgrammeEditor({
       needed: 10,
     },
   );
+  const [initialValue] = useState(() => JSON.stringify(value));
+  const unsaved = useUnsavedChanges(
+    JSON.stringify(value) !== initialValue || extraDates.length > 0,
+  );
   const [error, setError] = useState("");
   function update<K extends keyof typeof value>(
     key: K,
@@ -527,7 +536,7 @@ function ProgrammeEditor({
   }
   return (
     <>
-      <div className="programme-editor">
+      <div className="programme-editor" ref={unsaved.ref}>
         <form
           className="card stack"
           onSubmit={async (e) => {
@@ -654,6 +663,7 @@ function ProgrammeEditor({
               ))
             )
               return;
+            unsaved.saved();
             onClose();
           }}
         >
@@ -839,7 +849,12 @@ function ProgrammeEditor({
             </p>
           )}
           <div className="actions">
-            <Button variant="secondary" onClick={onClose}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (unsaved.discard()) onClose();
+              }}
+            >
               Cancel
             </Button>
             <Button type="submit">

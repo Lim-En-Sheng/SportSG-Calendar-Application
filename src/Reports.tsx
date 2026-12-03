@@ -1,3 +1,5 @@
+import { MonthNavigation } from "./MonthNavigation";
+import { AttentionList } from "./AttentionList";
 import { FileDown, FileSpreadsheet, Sheet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -457,18 +459,14 @@ export function Reports() {
         title="Reports"
         subtitle="Review records, approve final attendance, then export. Counts represent coach-session records."
         action={
-          <label className="month-label">
-            Month
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => {
-                if (e.target.value) change({ month: e.target.value });
-              }}
-            />
-          </label>
+          <MonthNavigation
+            month={month}
+            onChange={(month) => change({ month })}
+            picker
+          />
         }
       />
+      <AttentionList />
       <div className="report-summary">
         {(
           [
@@ -614,11 +612,7 @@ export function Reports() {
       </div>
       <section className="card stack">
         <div className="row between wrap">
-          <h2>
-            {sheet === "deployment"
-              ? "Approval"
-              : "Attendance review"}
-          </h2>
+          <h2>{sheet === "deployment" ? "Approval" : "Attendance review"}</h2>
           <Badge>{approved ? "Approved" : "Draft"}</Badge>
         </div>
         <div className="table-scroll report-table-scroll">
@@ -691,11 +685,10 @@ export function Reports() {
                                   : ""
                               }
                             >
-                              
                               <small className="block">
                                 {sameSlots(r.assigned, r.final)
                                   ? "Matches deployment"
-                                  : (hourDifference(r)) + "Timeslots differ"}
+                                  : hourDifference(r) + "Timeslots differ"}
                               </small>
                             </span>
                           )}

@@ -1,3 +1,7 @@
+import { MonthNavigation } from "./MonthNavigation";
+import { ChangeRequestTimeline } from "./ChangeRequestTimeline";
+import { AttentionList } from "./AttentionList";
+import { SessionStatus } from "./SessionStatus";
 import { AssignmentEditor } from "./AssignmentEditor";
 import { SessionDetails } from "./SessionDetails";
 import { isCurrentHeadCoach } from "./headCoaches";
@@ -5,7 +9,6 @@ import { SessionTimeline } from "./SessionTimeline";
 import { useState } from "react";
 import {
   addDays,
-  addMonths,
   addWeeks,
   endOfMonth,
   endOfWeek,
@@ -24,8 +27,17 @@ import type { Session, Slot } from "./model";
 
 export function Calendar() {
   const { state, role, coachId, commit, now } = useStore();
+  const [calendarParams] = useSearchParams();
+  const requestedDate = calendarParams.get("date");
+  const initialDate =
+    requestedDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
+    !Number.isNaN(Date.parse(requestedDate))
+      ? requestedDate
+      : now.slice(0, 10);
   const activeSessions = state.sessions.filter((s) => !s.cancelled);
   const navigate = useNavigate();
+  const [viewSession, setViewSession] = useState<Session | null>(null);
   const [viewRequest, setViewRequest] = useState<string | null>(null);
   const requestForDate = (date: string, status: string) =>
     state.requests.some(
@@ -38,15 +50,13 @@ export function Calendar() {
             activeSessions.some((s) => s.id === a.sessionId && s.date === date),
         ),
     );
-  const [month, setMonth] = useState(() =>
-    startOfMonth(parseISO(now.slice(0, 10))),
-  );
+  const [month, setMonth] = useState(() => startOfMonth(parseISO(initialDate)));
   // Week view state for mobile: start of the week (Monday)
   const [weekStart, setWeekStart] = useState(() => {
-    const today = parseISO(now.slice(0, 10));
+    const today = parseISO(initialDate);
     return startOfWeek(today, { weekStartsOn: 1 });
   });
-  const [selected, setSelected] = useState(() => now.slice(0, 10));
+  const [selected, setSelected] = useState(() => initialDate);
   const [availabilityDate, setAvailabilityDate] = useState<string | null>(null);
   const [availabilitySessions, setAvailabilitySessions] = useState<Session[]>(
     [],
@@ -243,20 +253,7 @@ export function Calendar() {
                     className="week-session-link"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (openPastSession(s)) return;
-                      if (assistant) {
-                        setAvailabilityDate(selected);
-                        setAvailabilitySessions(
-                          activeSessions.filter(
-                            (ses) =>
-                              ses.date === selected && !isAssigned(ses.id),
-                          ),
-                        );
-                      } else {
-                        navigate(
-                          `${assistant && isAssigned(s.id) ? "/sessions" : "/programmes"}?date=${selected}&session=${encodeURIComponent(s.id)}`,
-                        );
-                      }
+                      if (!openPastSession(s)) setViewSession(s);
                     }}
                   >
                     {s.title}
@@ -281,41 +278,17 @@ export function Calendar() {
           </div>
           <p className="muted small week-hint">
             {assistant
-              ? "Tap a date to submit availability."
+              ? "Select a date to view sessions, then use Add availability."
               : "Tap a date to view sessions."}
           </p>
         </section>
 
         {/* Desktop: Full month calendar view */}
         <section className="card calendar-card desktop-month-view">
-          <div className="row between">
-            <h2>{format(month, "MMMM yyyy")}</h2>
-            <div className="row">
-              <Button
-                variant="secondary"
-                className="month-control"
-                aria-label="Previous month"
-                onClick={() => {
-                  const nextMonth = addMonths(month, -1);
-                  browseDate(format(startOfMonth(nextMonth), "yyyy-MM-dd"));
-                }}
-              >
-                ‹
-              </Button>
-              <Button
-                variant="secondary"
-                className="month-control"
-                aria-label="Next month"
-                onClick={() => {
-                  const nextMonth = addMonths(month, 1);
-                  browseDate(format(startOfMonth(nextMonth), "yyyy-MM-dd"));
-                }}
-              >
-                ›
-              </Button>
-            </div>
-          </div>
-          <br></br>
+          <MonthNavigation
+            month={monthKey}
+            onChange={(value) => browseDate(value + "-01")}
+          />
           <div className="weekdays">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
               <span key={day}>{day}</span>
@@ -338,9 +311,7 @@ export function Calendar() {
                     ]
                       .filter(Boolean)
                       .join(". ")}
-                    disabled={
-                      !events.length
-                    }
+                    disabled={!events.length}
                     aria-pressed={
                       assistant
                         ? available.includes(key) || hasAssignment(key)
@@ -370,26 +341,7 @@ export function Calendar() {
                         key={s.id}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (openPastSession(s)) return;
-                          if (assistant) {
-                            if (isAssigned(s.id)) {
-                              navigate(
-                                `/sessions?session=${encodeURIComponent(s.id)}`,
-                              );
-                            } else {
-                              setAvailabilityDate(key);
-                              setAvailabilitySessions(
-                                activeSessions.filter(
-                                  (ses) =>
-                                    ses.date === key && !isAssigned(ses.id),
-                                ),
-                              );
-                            }
-                          } else {
-                            navigate(
-                              `${assistant && isAssigned(s.id) ? "/sessions" : "/programmes"}?date=${key}&session=${encodeURIComponent(s.id)}`,
-                            );
-                          }
+                          if (!openPastSession(s)) setViewSession(s);
                         }}
                         onDoubleClick={(e) => e.stopPropagation()}
                       >
@@ -631,6 +583,36 @@ export function Calendar() {
         </aside>
       </div>
       {head && <ChangeQueue />}
+      {viewSession && (
+        <Modal title="Session details" onClose={() => setViewSession(null)}>
+          <SessionDetails
+            session={viewSession}
+            onAction={() => {
+              browseDate(viewSession.date);
+              setViewSession(null);
+            }}
+            action={
+              assistant &&
+              !isAssigned(viewSession.id) &&
+              viewSession.date >= todayStr && (
+                <Button
+                  onClick={() => {
+                    setAvailabilityDate(viewSession.date);
+                    setAvailabilitySessions([viewSession]);
+                    setViewSession(null);
+                  }}
+                >
+                  {available.includes(viewSession.date) &&
+                  (state.availabilitySlots?.[coachId]?.[viewSession.id]
+                    ?.length ?? 1) > 0
+                    ? "Update availability"
+                    : "Add availability"}
+                </Button>
+              )
+            }
+          />
+        </Modal>
+      )}
       {viewRequest && (
         <RequestReview
           requestId={viewRequest}
@@ -699,6 +681,7 @@ function SessionCard({ session, role }: { session: Session; role: string }) {
     <section className="card session-card">
       <div className="session-card-header">
         <h3>{session.title}</h3>
+        <SessionStatus session={session} />
         <span className="session-time">
           {session.start}–{session.end}
         </span>
@@ -789,16 +772,15 @@ function RequestReview({
   return (
     <Modal title="Change request details" onClose={onClose}>
       <SessionInfo session={session} />
-      <div className="two-col">
-        <section className="card stack">
-          <h3>Original time slots</h3>
-          <p>{slotText(request.originalSlots ?? assignment.slots)}</p>
-        </section>
-        <section className="card stack">
-          <h3>Requested time slots</h3>
-          <p>{slotText(request.requestedSlots ?? [])}</p>
-        </section>
-      </div>
+      <ChangeRequestTimeline
+        session={session}
+        original={request.originalSlots ?? assignment.slots}
+        requested={request.requestedSlots ?? []}
+        coach={
+          state.coaches.find((c) => c.id === assignment.coachId)?.name ??
+          "Coach"
+        }
+      />
       <h3>Reason for change</h3>
       <p>{request.reason}</p>
       <Badge>{request.status}</Badge>
@@ -907,6 +889,7 @@ function AvailabilitySlots({
       {sessions.map((s) => (
         <section className="card stack" key={s.id}>
           <h3>{s.title}</h3>
+          <SessionStatus session={s} />
           <p className="small muted">{s.venue}</p>
           {blocks(s).map((b) => (
             <label className="check-line" key={b.start}>
@@ -961,10 +944,6 @@ export function Sessions() {
   const sessionMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
     ? requestedMonth
     : now.slice(0, 7);
-  const monthDate = parseISO(sessionMonth + "-01");
-  function changeSessionMonth(offset: number) {
-    setParams({ month: format(addMonths(monthDate, offset), "yyyy-MM") });
-  }
   const isPending = (s: Session) =>
     !!state.availabilitySubmissions?.[coachId]?.[s.date.slice(0, 7)] &&
     !!state.availability[coachId]?.includes(s.date) &&
@@ -1047,6 +1026,7 @@ export function Sessions() {
         title="My sessions"
         subtitle="Manage upcoming sessions and revisit your coaching history."
       />
+      <AttentionList />
       {(linkedDate || linkedSession) && (
         <Button
           variant="secondary"
@@ -1055,33 +1035,12 @@ export function Sessions() {
           Show all my sessions
         </Button>
       )}
-      <div
-        className="row between wrap sessions-month-navigation"
-        role="group"
-        aria-label="Session month navigation"
-      >
-        <Button
-          variant="secondary"
-          aria-label="Previous month"
-          onClick={() => changeSessionMonth(-1)}
-        >
-          {"\u2039"}
-        </Button>
-        <h2 aria-live="polite">{format(monthDate, "MMMM yyyy")}</h2>
-        <Button
-          variant="secondary"
-          aria-label="Next month"
-          onClick={() => changeSessionMonth(1)}
-        >
-          {"\u203a"}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => setParams({ month: now.slice(0, 7) })}
-        >
-          Current month
-        </Button>
-      </div>
+      <MonthNavigation
+        month={sessionMonth}
+        onChange={(month) => setParams({ month })}
+        currentMonth={now.slice(0, 7)}
+        label="Session month navigation"
+      />
       <div className="tabs">
         {(role === "Head Coach"
           ? ["Assigned", "Completed", "Cancelled sessions"]
@@ -1126,6 +1085,7 @@ export function Sessions() {
             </div>
             <div className="grow">
               <h3>{s.title}</h3>
+              <SessionStatus session={s} />
               <p>
                 {s.start}–{s.end} · {s.venue}
               </p>

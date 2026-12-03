@@ -1,4 +1,5 @@
-﻿import { Fragment, useState } from "react";
+import { useUnsavedChanges } from "./unsavedChanges";
+import { Fragment, useState } from "react";
 import {
   blocks,
   assignmentBlocks,
@@ -70,8 +71,9 @@ export function AssignmentEditor({
       selected.some((b) => overlaps(b, slot)),
     ).length;
   const tooMany = slots.some((slot) => count(slot) > session.needed);
+  const unsaved = useUnsavedChanges(changes.length > 0);
   return (
-    <div className="stack">
+    <div className="stack" ref={unsaved.ref}>
       <h3>
         {reviewing ? "Review assignment changes" : "Assign coaches by timeslot"}
       </h3>
@@ -292,6 +294,25 @@ export function AssignmentEditor({
         </p>
       )}
       <div className="actions">
+        {reviewing && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setReviewing(false);
+              setError("");
+            }}
+          >
+            Back to editing
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            if (unsaved.discard()) onClose();
+          }}
+        >
+          Cancel
+        </Button>
         <Button
           disabled={tooMany || changedRemotely || !changes.length}
           onClick={async () => {
@@ -364,27 +385,15 @@ export function AssignmentEditor({
                     });
                 }
               })
-            )
+            ) {
+              unsaved.saved();
               onClose();
+            }
           }}
         >
           {reviewing
             ? "Confirm and save assignments"
             : "Review assignment changes"}
-        </Button>
-        {reviewing && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setReviewing(false);
-              setError("");
-            }}
-          >
-            Back to editing
-          </Button>
-        )}
-        <Button variant="secondary" onClick={onClose}>
-          Cancel
         </Button>
       </div>
     </div>

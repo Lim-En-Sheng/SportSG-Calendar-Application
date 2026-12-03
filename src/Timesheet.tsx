@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { MonthNavigation } from "./MonthNavigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import {
   Badge,
@@ -22,6 +23,9 @@ import type { Slot } from "./model";
 
 export function Timesheet() {
   const { state, coachId, now, commit } = useStore();
+  const [params] = useSearchParams();
+  const opened = useRef<string | null>(null);
+  const target = params.get("assignment");
   const [month, setMonth] = useState(() => now.slice(0, 7));
   const [review, setReview] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -50,26 +54,48 @@ export function Timesheet() {
     JSON.stringify(
       Object.fromEntries(completed.map((a) => [a.id, state.drafts[a.id]])),
     );
-  const rows = reportRows(state);
+  const rows = useMemo(() => reportRows(state), [state]);
   const a = state.assignments.find((a) => a.id === review),
     session = state.sessions.find((s) => s.id === a?.sessionId),
     row = rows.find((r) => r.id === review);
   const discrepancy = row?.head !== undefined && !sameSlots(row.head, slots);
-  const open = (id: string) => {
-    const assignment = state.assignments.find((a) => a.id === id)!;
-    setReview(id);
-    setSlots(
-      structuredClone(
-        state.drafts[id]?.slots ??
-          rows.find((r) => r.id === id)?.head ??
-          assignment.slots,
-      ),
+  const open = useCallback(
+    (id: string) => {
+      const assignment = state.assignments.find((a) => a.id === id)!;
+      setReview(id);
+      setSlots(
+        structuredClone(
+          state.drafts[id]?.slots ??
+            rows.find((r) => r.id === id)?.head ??
+            assignment.slots,
+        ),
+      );
+      setReasonStep(false);
+      setExplanation(state.drafts[id]?.explanation ?? "");
+      setConfirmed(false);
+      setError("");
+    },
+    [state, rows],
+  );
+  useEffect(() => {
+    const assignment = state.assignments.find(
+      (a) => a.id === target && a.coachId === coachId && !a.cancelled,
     );
-    setReasonStep(false);
-    setExplanation(state.drafts[id]?.explanation ?? "");
-    setConfirmed(false);
-    setError("");
-  };
+    const programme = state.sessions.find(
+      (s) => s.id === assignment?.sessionId,
+    );
+    if (
+      assignment &&
+      programme &&
+      !programme.cancelled &&
+      canVerify(programme, now) &&
+      opened.current !== target
+    ) {
+      opened.current = target;
+      setMonth(programme.date.slice(0, 7));
+      open(assignment.id);
+    }
+  }, [target, state, coachId, now, open]);
   return (
     <>
       <Link className="text-link" to="/sessions">
@@ -78,16 +104,7 @@ export function Timesheet() {
       <Heading
         title="Verify my worked hours"
         subtitle={`${state.coaches.find((c) => c.id === coachId)?.name} · Review completed sessions, then send your verified monthly timesheet.`}
-        action={
-          <label className="month-label">
-            Month
-            <input
-              type="month"
-              value={month}
-              onChange={(e) => e.target.value && setMonth(e.target.value)}
-            />
-          </label>
-        }
+        action={<MonthNavigation month={month} onChange={setMonth} picker />}
       />
       <div className="notice info">
         <h3>Review any time during the same month</h3>

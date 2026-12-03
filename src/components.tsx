@@ -1,3 +1,5 @@
+import { confirmDiscard } from "./unsavedChanges";
+import { SessionStatus } from "./SessionStatus";
 import { useEffect, useRef, useState, Component } from "react";
 import type { ButtonHTMLAttributes, ErrorInfo, ReactNode } from "react";
 import { format, parseISO } from "date-fns";
@@ -151,6 +153,7 @@ export function SessionInfo({ session }: { session: Session }) {
   return (
     <div className="session-info">
       <h3>{session.title}</h3>
+      <SessionStatus session={session} />
       <p>
         {format(parseISO(session.date), "EEEE, d MMMM yyyy")} · {session.start}–
         {session.end} · SGT
@@ -184,11 +187,20 @@ export function Modal({
       ref={ref}
       className="modal"
       aria-labelledby="modal-title"
-      onCancel={onClose}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (confirmDiscard(ref.current)) onClose();
+      }}
     >
       <div className="row between">
         <h2 id="modal-title">{title}</h2>
-        <Button variant="link" aria-label="Close dialog" onClick={onClose}>
+        <Button
+          variant="link"
+          aria-label="Close dialog"
+          onClick={() => {
+            if (confirmDiscard(ref.current)) onClose();
+          }}
+        >
           ×
         </Button>
       </div>

@@ -1,8 +1,12 @@
+import { UnsavedNavigation } from "./UnsavedNavigation";
+import { confirmDiscard } from "./unsavedChanges";
+import { attentionTasks } from "./attentionTasks";
 import { CURRENT_HEAD_COACH } from "./headCoaches";
 import { cloudEnabled } from "./dataConfig";
 import { useState } from "react";
 import {
-  BrowserRouter,
+  createBrowserRouter,
+  RouterProvider,
   Navigate,
   NavLink,
   Route,
@@ -49,6 +53,7 @@ function Shell() {
       : role === "Head Coach"
         ? CURRENT_HEAD_COACH
         : state.coaches.find((c) => c.id === coachId)!.name;
+  const attentionCount = attentionTasks(state, role, coachId, now).length;
   const initials = name
     .split(" ")
     .map((n) => n[0])
@@ -64,14 +69,36 @@ function Shell() {
         </NavLink>
         <nav aria-label="Primary navigation">
           <NavLink to="/calendar">Calendar</NavLink>
-          {role !== "Admin" && <NavLink to="/sessions">My sessions</NavLink>}
+          {role !== "Admin" && (
+            <NavLink to="/sessions" aria-label="My sessions">
+              My sessions
+              {attentionCount > 0 && (
+                <span
+                  className="attention-badge"
+                  title={`${attentionCount} sessions require attention`}
+                >
+                  {attentionCount}
+                </span>
+              )}
+            </NavLink>
+          )}
           <NavLink to="/programmes">Programmes</NavLink>
           {role !== "Assistant Coach" && (
             <NavLink to="/coaches">Coaches</NavLink>
           )}
           {role === "Admin" && (
             <>
-              <NavLink to="/reports">Reports</NavLink>
+              <NavLink to="/reports" aria-label="Reports">
+                Reports
+                {attentionCount > 0 && (
+                  <span
+                    className="attention-badge"
+                    title={`${attentionCount} discrepancies require review`}
+                  >
+                    {attentionCount}
+                  </span>
+                )}
+              </NavLink>
             </>
           )}
         </nav>
@@ -169,6 +196,7 @@ function Shell() {
           </div>
           <Button
             onClick={() => {
+              if (!confirmDiscard()) return;
               setProfile(false);
               signOut();
               navigate("/login", { replace: true });
@@ -181,14 +209,22 @@ function Shell() {
     </>
   );
 }
+const router = createBrowserRouter(
+  [
+    {
+      path: "*",
+      element: (
+        <StoreProvider>
+          <ErrorBoundary>
+            <UnsavedNavigation />
+            <Shell />
+          </ErrorBoundary>
+        </StoreProvider>
+      ),
+    },
+  ],
+  { basename: import.meta.env.BASE_URL },
+);
 export default function App() {
-  return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <StoreProvider>
-        <ErrorBoundary>
-          <Shell />
-        </ErrorBoundary>
-      </StoreProvider>
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }
