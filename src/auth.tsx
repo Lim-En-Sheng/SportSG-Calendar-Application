@@ -75,6 +75,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       "coach-calendar-login",
       { body: { identifier: identifier.trim(), password } },
     );
+    if (error) {
+      const status =
+        error.context instanceof Response ? error.context.status : undefined;
+      if (status === 429)
+        throw new Error(
+          "Sign-in is temporarily unavailable or too many attempts were made. Wait 15 minutes before retrying. If it persists, contact the administrator.",
+        );
+      if (status === 403)
+        throw new Error(
+          "Sign-in is not allowed from this website address. Contact the administrator.",
+        );
+      if (status === 404 || (status && status >= 500))
+        throw new Error(
+          "The sign-in service is unavailable. Contact the administrator to check the Supabase login function.",
+        );
+      if (!status)
+        throw new Error(
+          "Could not reach the sign-in service. Check your connection and try again.",
+        );
+    }
     if (error || !data?.access_token || !data?.refresh_token)
       throw new Error(
         "Unable to sign in. Check your name/SportSync ID and password. If names are duplicated, use your ID.",

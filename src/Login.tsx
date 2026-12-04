@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "./store";
 import { Button } from "./components";
+import demoAccounts from "../supabase/demo-accounts.json";
 
 export function Login() {
   const { state, signIn } = useStore();
   const [account, setAccount] = useState("");
   const navigate = useNavigate();
   const auth = useAuth();
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(cloudEnabled ? "SportSG" : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -52,14 +53,31 @@ export function Login() {
             {cloudEnabled ? "Full name / SportSync ID" : "Full name / Coach ID"}
           </label>
           {cloudEnabled ? (
-            <input
-              id="login-account"
-              value={account}
-              onChange={(e) => setAccount(e.target.value)}
-              autoComplete="username"
-              required
-              placeholder="Enter your full name or SportSync ID"
-            />
+            <>
+              <input
+                id="login-account"
+                value={account}
+                onChange={(e) => setAccount(e.target.value)}
+                autoComplete="username"
+                list="demo-login-accounts"
+                aria-describedby="account-help"
+                required
+                placeholder="Select a test ID or enter your name / SportSync ID"
+              />
+              <datalist id="demo-login-accounts">
+                {demoAccounts.map((coach) => (
+                  <option key={coach.sportsync_id} value={coach.sportsync_id}>
+                    {coach.full_name} (
+                    {coach.role === "Head Coach"
+                      ? "HC"
+                      : coach.role === "Assistant Coach"
+                        ? "AC"
+                        : "Admin"}
+                    )
+                  </option>
+                ))}
+              </datalist>
+            </>
           ) : (
             <select
               id="login-account"
@@ -80,9 +98,7 @@ export function Login() {
               <option value="admin">Admin</option>
             </select>
           )}
-          <p id="account-help" className="login-field-help">
-            HC: Head Coach · AC: Assistant Coach
-          </p>
+
           <label htmlFor="login-password">Password</label>
           <input
             id="login-password"

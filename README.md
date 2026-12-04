@@ -12,12 +12,7 @@ A coaching operations web application that brings programme scheduling, coach as
 
 [Open Coach Calendar on Vercel](https://sport-sg-calendar-application.vercel.app/)
 
-</div>
 
----
-
-> **Project status — Functional local prototype**  
-> Shared demo data uses Supabase. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for setup and local development. Cloud login uses name/SportSync ID and password with approved Supabase profiles. Follow [the authentication rollout](SUPABASE_AUTH_SETUP.md) before deploying. Local fixture mode retains the demo selector. Connected spreadsheet accounts are not implemented.
 
 ## ✨ What you can do
 

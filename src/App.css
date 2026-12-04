@@ -288,6 +288,7 @@
   display: block;
 }
 .daily-panel {
+  min-width: 0;
   min-height: 742px;
   border-radius: 16px;
   box-shadow: 0 4px 16px #18181b14;
@@ -432,6 +433,12 @@
 }
 .empty-actions .button {
   min-width: 200px;
+}
+.daily-panel .empty-actions .button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
   .empty-actions .button {
