@@ -7,6 +7,7 @@ type Store = {
   signIn: (r: Role, id?: string) => void;
   signOut: () => void;
   coachId: string;
+  userName: string;
 
   now: string;
   notice: string;

@@ -1,3 +1,4 @@
+import { isCurrentHeadCoach } from "./headCoaches";
 import { useUnsavedChanges } from "./unsavedChanges";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -15,7 +16,7 @@ import type { Mark, Slot } from "./model";
 
 export function Attendance() {
   const { sessionId } = useParams();
-  const { state, commit, now } = useStore();
+  const { state, commit, now, userName } = useStore();
   const session = state.sessions.find((s) => s.id === sessionId);
   const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
   const [notes, setNotes] = useState(() => {
@@ -39,7 +40,11 @@ export function Attendance() {
   const unsaved = useUnsavedChanges(
     Object.keys(marks).length > 0 || notesChanged,
   );
-  if (!session || session.cancelled)
+  if (
+    !session ||
+    session.cancelled ||
+    !isCurrentHeadCoach(session.headCoachName, userName)
+  )
     return (
       <div className="card empty">
         Session not found. <Link to="/calendar">Back to calendar</Link>

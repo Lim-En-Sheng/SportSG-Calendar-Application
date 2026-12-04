@@ -1,3 +1,5 @@
+import { useAuth } from "./useAuth";
+import { CURRENT_HEAD_COACH } from "./headCoaches";
 import { Context } from "./store";
 import { cloudEnabled, cloudLabel } from "./dataConfig";
 import { listenShared, saveShared, cloudError } from "./cloudStore";
@@ -49,9 +51,23 @@ function read(): State {
   return seed();
 }
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const { profile } = useAuth();
+  return (
+    <AccountStore key={cloudEnabled ? (profile?.id ?? "signed-out") : "local"}>
+      {children}
+    </AccountStore>
+  );
+}
+function AccountStore({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  const profileId = auth.profile?.id;
   const [state, setState] = useState(() => (cloudEnabled ? seed() : read()));
   const [connection, setConnection] = useState(
-    cloudEnabled ? "Connecting to shared demo..." : "Local demo",
+    cloudEnabled
+      ? profileId
+        ? "Connecting to shared data..."
+        : "Sign in to connect to shared data."
+      : "Local demo",
   );
   const [ready, setReady] = useState(!cloudEnabled);
   const [saving, setSaving] = useState(false);
@@ -59,6 +75,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const revision = useRef(0);
   useEffect(() => {
     if (!cloudEnabled) return;
+    if (!profileId) return;
     return listenShared(
       (value) => {
         if (value.revision < revision.current) return;
@@ -72,21 +89,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setConnection(cloudError(error));
       },
     );
-  }, []);
-  const [role, setRole] = useState<Role>(() => preferences().role);
-  const [coachId, setCoachId] = useState(() =>
+  }, [profileId]);
+  const [localRole, setRole] = useState<Role>(() => preferences().role);
+  const [localCoachId, setCoachId] = useState(() =>
     state.coaches.some((c) => c.id === preferences().coachId)
       ? preferences().coachId
       : state.coaches[0].id,
   );
-  const [signedIn, setSignedIn] = useState(() => {
+  const [localSignedIn, setSignedIn] = useState(() => {
     try {
       return sessionStorage.getItem("coach-calendar-signed-in") === "true";
     } catch {
       return false;
     }
   });
+  const role = cloudEnabled
+    ? (auth.profile?.role ?? "Assistant Coach")
+    : localRole;
+  const coachId = cloudEnabled ? (auth.profile?.coach_id ?? "") : localCoachId;
+  const signedIn = cloudEnabled ? !!auth.profile : localSignedIn;
+  const userName = cloudEnabled
+    ? (auth.profile?.full_name ?? "")
+    : role === "Admin"
+      ? "Admin"
+      : role === "Head Coach"
+        ? CURRENT_HEAD_COACH
+        : (state.coaches.find((c) => c.id === coachId)?.name ?? "Coach");
   function signIn(nextRole: Role, id = "c2") {
+    if (cloudEnabled) return;
     if (!state.coaches.some((coach) => coach.id === id)) return;
     setRole(nextRole);
     setCoachId(id);
@@ -98,6 +128,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
   function signOut() {
+    if (cloudEnabled) void auth.logout();
     setSignedIn(false);
     notify("");
     try {
@@ -183,7 +214,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         signIn,
         signOut,
         coachId,
-
+        userName,
         now,
         notice,
         notify,
@@ -192,11 +223,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     >
       {cloudEnabled && (
         <div className="cloud-status" role="status">
+          {signedIn && !ready && !saving && (
+            <button type="button" onClick={signOut}>
+              Sign out
+            </button>
+          )}
           {saving ? "Saving to shared demo..." : connection}{" "}
-          <small>Demo accounts only; roles are not authenticated.</small>
+          <small>
+            {signedIn
+              ? "Authenticated demo account"
+              : "Sign in with your assigned demo account"}
+          </small>
         </div>
       )}
-      <fieldset className="store-content" disabled={!ready || saving}>
+      <fieldset
+        className="store-content"
+        disabled={signedIn && (!ready || saving)}
+      >
         {children}
       </fieldset>
     </Context.Provider>

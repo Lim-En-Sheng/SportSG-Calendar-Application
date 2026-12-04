@@ -1,6 +1,7 @@
 -- Coach Calendar: temporary unauthenticated demo. Expires 10 December 2026 UTC.
 -- Run in Supabase SQL Editor. Does not touch other application tables.
 begin;
+do $$ begin if to_regclass('public.coach_calendar_profiles') is not null then raise exception 'Authentication is installed. Do not rerun the anonymous demo setup; use setup-auth.sql.'; end if; end $$;
 create schema if not exists coach_calendar_private;
 revoke all on schema coach_calendar_private from public, anon, authenticated;
 create table if not exists public.coach_calendar_revision (

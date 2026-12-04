@@ -1,0 +1,50 @@
+[
+  {
+    "full_name": "Admin",
+    "sportsync_id": "DEMO-admin",
+    "role": "Admin",
+    "coach_id": null
+  },
+  {
+    "full_name": "Maya Chen",
+    "sportsync_id": "DEMO-head",
+    "role": "Head Coach",
+    "coach_id": null
+  },
+  {
+    "full_name": "Marcus Tan",
+    "sportsync_id": "DEMO-c1",
+    "role": "Assistant Coach",
+    "coach_id": "c1"
+  },
+  {
+    "full_name": "Ryan Coo",
+    "sportsync_id": "DEMO-c2",
+    "role": "Assistant Coach",
+    "coach_id": "c2"
+  },
+  {
+    "full_name": "Priya Nair",
+    "sportsync_id": "DEMO-c3",
+    "role": "Assistant Coach",
+    "coach_id": "c3"
+  },
+  {
+    "full_name": "Aisyah Rahman",
+    "sportsync_id": "DEMO-c4",
+    "role": "Assistant Coach",
+    "coach_id": "c4"
+  },
+  {
+    "full_name": "Sarah Koh",
+    "sportsync_id": "DEMO-c5",
+    "role": "Assistant Coach",
+    "coach_id": "c5"
+  },
+  {
+    "full_name": "Danish Hakim",
+    "sportsync_id": "DEMO-c6",
+    "role": "Assistant Coach",
+    "coach_id": "c6"
+  }
+]

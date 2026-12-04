@@ -87,11 +87,11 @@ export async function saveShared(
 export function cloudError(error: unknown): string {
   const e = error as { code?: string; message?: string };
   if (e?.code === "PGRST202" || e?.code === "42P01")
-    return "Supabase setup is missing. Run supabase/setup-demo.sql in your project SQL Editor, then reload.";
+    return "Supabase setup is missing. Follow SUPABASE_AUTH_SETUP.md to configure the database, then reload.";
   if (e?.code === "40001")
     return "Another workstation changed the demo. Refresh, review the latest data and try again.";
   if (e?.code === "42501")
-    return "Supabase demo access is denied or expired. Check SUPABASE_SETUP.md.";
+    return "This account is not permitted to make that change. Check your profile and assigned programmes.";
   return (
     e?.message ||
     "Could not reach the database. Check your connection, then reload to verify the latest data before retrying."

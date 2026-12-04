@@ -6,6 +6,7 @@ export function sessionStatus(
   role: Role,
   coachId: string,
   now: string,
+  userName?: string,
 ) {
   const assignments = state.assignments.filter(
     (a) => a.sessionId === session.id && a.coachId === coachId,
@@ -13,7 +14,8 @@ export function sessionStatus(
   const assigned =
     role === "Assistant Coach"
       ? assignments.some((a) => !a.cancelled && a.slots.length > 0)
-      : role === "Head Coach" && isCurrentHeadCoach(session.headCoachName);
+      : role === "Head Coach" &&
+        isCurrentHeadCoach(session.headCoachName, userName);
   if (
     session.cancelled ||
     (role === "Assistant Coach" &&

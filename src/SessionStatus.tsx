@@ -2,8 +2,8 @@
 import { useStore } from "./store";
 import { sessionStatus } from "./getSessionStatus";
 export function SessionStatus({ session }: { session: Session }) {
-  const { state, role, coachId, now } = useStore();
-  const label = sessionStatus(state, session, role, coachId, now);
+  const { state, role, coachId, now, userName } = useStore();
+  const label = sessionStatus(state, session, role, coachId, now, userName);
   return (
     <span
       className={
@@ -16,4 +16,3 @@ export function SessionStatus({ session }: { session: Session }) {
     </span>
   );
 }
-

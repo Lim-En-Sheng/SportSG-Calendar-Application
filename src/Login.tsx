@@ -1,6 +1,7 @@
+import { useAuth } from "./useAuth";
 import { CURRENT_HEAD_COACH } from "./headCoaches";
 import { cloudEnabled } from "./dataConfig";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "./store";
 import { Button } from "./components";
@@ -9,6 +10,13 @@ export function Login() {
   const { state, signIn } = useStore();
   const [account, setAccount] = useState("");
   const navigate = useNavigate();
+  const auth = useAuth();
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (cloudEnabled && auth.profile) navigate("/calendar", { replace: true });
+  }, [auth.profile, navigate]);
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
@@ -17,9 +25,21 @@ export function Login() {
         <div className="login-divider" />
         <form
           className="login-form"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            if (!account) return;
+            if (!account || busy) return;
+            if (cloudEnabled) {
+              setBusy(true);
+              setError("");
+              try {
+                await auth.login(account, password);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : "Unable to sign in");
+              } finally {
+                setBusy(false);
+              }
+              return;
+            }
             if (account === "head") signIn("Head Coach");
             else if (account === "admin") signIn("Admin");
             else if (state.coaches.some((coach) => coach.id === account))
@@ -28,25 +48,38 @@ export function Login() {
             navigate("/calendar", { replace: true });
           }}
         >
-          <label htmlFor="login-account">Full name / Coach ID</label>
-          <select
-            id="login-account"
-            value={account}
-            onChange={(event) => setAccount(event.target.value)}
-            required
-            aria-describedby="account-help"
-          >
-            <option value="" disabled>
-              Select a demo account
-            </option>
-            <option value="head">{CURRENT_HEAD_COACH} (HC)</option>
-            {state.coaches.map((coach) => (
-              <option key={coach.id} value={coach.id}>
-                {coach.name} (AC)
+          <label htmlFor="login-account">
+            {cloudEnabled ? "Full name / SportSync ID" : "Full name / Coach ID"}
+          </label>
+          {cloudEnabled ? (
+            <input
+              id="login-account"
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
+              autoComplete="username"
+              required
+              placeholder="Enter your full name or SportSync ID"
+            />
+          ) : (
+            <select
+              id="login-account"
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+              required
+              aria-describedby="account-help"
+            >
+              <option value="" disabled>
+                Select a demo account
               </option>
-            ))}
-            <option value="admin">Admin</option>
-          </select>
+              <option value="head">{CURRENT_HEAD_COACH} (HC)</option>
+              {state.coaches.map((coach) => (
+                <option key={coach.id} value={coach.id}>
+                  {coach.name} (AC)
+                </option>
+              ))}
+              <option value="admin">Admin</option>
+            </select>
+          )}
           <p id="account-help" className="login-field-help">
             HC: Head Coach · AC: Assistant Coach
           </p>
@@ -54,14 +87,32 @@ export function Login() {
           <input
             id="login-password"
             type="password"
-            disabled
-            placeholder="Not required for demo"
+            disabled={!cloudEnabled}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required={cloudEnabled}
+            placeholder={
+              cloudEnabled
+                ? "Enter your password"
+                : "Not required in local test mode"
+            }
             aria-describedby="password-help"
           />
           <p id="password-help" className="login-field-help">
-            Password sign-in is disabled for this demo.
+            {cloudEnabled
+              ? "Demo accounts use SportSG. These are not SportSync account passwords."
+              : "Offline development mode."}
           </p>
-          <Button type="submit" disabled={!account}>
+          {(error || auth.error) && (
+            <p role="alert" className="error">
+              {error || auth.error}
+            </p>
+          )}
+          <Button
+            type="submit"
+            disabled={!account || busy || (cloudEnabled && !password)}
+          >
             Log in
           </Button>
         </form>

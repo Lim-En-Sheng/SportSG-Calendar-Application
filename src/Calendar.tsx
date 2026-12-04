@@ -26,7 +26,7 @@ import { blocks, slotText, assignmentBlocks } from "./model";
 import type { Session, Slot } from "./model";
 
 export function Calendar() {
-  const { state, role, coachId, commit, now } = useStore();
+  const { state, role, coachId, commit, now, userName } = useStore();
   const [calendarParams] = useSearchParams();
   const requestedDate = calendarParams.get("date");
   const initialDate =
@@ -72,7 +72,7 @@ export function Calendar() {
     if (session.date + "T" + session.end > now) return false;
     const assigned = assistant
       ? isAssigned(session.id)
-      : head && isCurrentHeadCoach(session.headCoachName);
+      : head && isCurrentHeadCoach(session.headCoachName, userName);
     navigate(
       (assigned ? "/sessions?tab=Completed&session=" : "/programmes?session=") +
         encodeURIComponent(session.id),
@@ -128,7 +128,7 @@ export function Calendar() {
         );
       }
       if (head) {
-        return isCurrentHeadCoach(s.headCoachName);
+        return isCurrentHeadCoach(s.headCoachName, userName);
       }
       return true; // Admin sees all
     })
@@ -669,7 +669,7 @@ export function Calendar() {
 
 function SessionCard({ session, role }: { session: Session; role: string }) {
   const [editingAssignments, setEditingAssignments] = useState(false);
-  const { state } = useStore();
+  const { state, userName } = useStore();
   const assignment = state.assignments.find(
     (a) => a.sessionId === session.id && !a.cancelled,
   );
@@ -693,15 +693,16 @@ function SessionCard({ session, role }: { session: Session; role: string }) {
           <span className="coach-name">{coach?.name || "Not assigned"}</span>
         </div>
       )}
-      {role === "Head Coach" && (
-        <Button
-          variant="secondary"
-          className="session-card-action"
-          onClick={() => setEditingAssignments(true)}
-        >
-          Update assignments
-        </Button>
-      )}
+      {role === "Head Coach" &&
+        isCurrentHeadCoach(session.headCoachName, userName) && (
+          <Button
+            variant="secondary"
+            className="session-card-action"
+            onClick={() => setEditingAssignments(true)}
+          >
+            Update assignments
+          </Button>
+        )}
       {editingAssignments && (
         <Modal
           title="Update assignments"
@@ -727,9 +728,19 @@ function SessionCard({ session, role }: { session: Session; role: string }) {
 }
 
 function ChangeQueue() {
-  const { state } = useStore();
+  const { state, userName } = useStore();
   const [review, setReview] = useState<string | null>(null);
-  const pending = state.requests.filter((r) => r.status === "Pending");
+  const pending = state.requests.filter(
+    (r) =>
+      r.status === "Pending" &&
+      state.sessions.some(
+        (s) =>
+          isCurrentHeadCoach(s.headCoachName, userName) &&
+          state.assignments.some(
+            (a) => a.id === r.assignmentId && a.sessionId === s.id,
+          ),
+      ),
+  );
   return (
     <section className="card requests">
       <h2>Change requests · {pending.length} pending</h2>
@@ -927,7 +938,7 @@ function AvailabilitySlots({
 }
 
 export function Sessions() {
-  const { state, role, coachId, now, commit } = useStore();
+  const { state, role, coachId, now, commit, userName } = useStore();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState(() =>
     params.get("tab") === "Completed" ? "Completed" : "Assigned",
@@ -958,7 +969,9 @@ export function Sessions() {
   );
   const mine =
     role === "Head Coach"
-      ? state.sessions.filter((s) => isCurrentHeadCoach(s.headCoachName))
+      ? state.sessions.filter((s) =>
+          isCurrentHeadCoach(s.headCoachName, userName),
+        )
       : state.sessions.filter(
           (s) =>
             state.assignments.some(
@@ -975,7 +988,8 @@ export function Sessions() {
       .flatMap((a) => a.slots)
       .sort((a, b) => a.start.localeCompare(b.start));
   const hasActiveAssignment = (session: Session) =>
-    (role === "Head Coach" && isCurrentHeadCoach(session.headCoachName)) ||
+    (role === "Head Coach" &&
+      isCurrentHeadCoach(session.headCoachName, userName)) ||
     state.assignments.some(
       (a) =>
         a.sessionId === session.id &&

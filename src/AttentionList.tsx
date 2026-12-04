@@ -2,8 +2,8 @@
 import { useStore } from "./store";
 import { attentionTasks } from "./attentionTasks";
 export function AttentionList() {
-  const { state, role, coachId, now } = useStore();
-  const tasks = attentionTasks(state, role, coachId, now);
+  const { state, role, coachId, now, userName } = useStore();
+  const tasks = attentionTasks(state, role, coachId, now, userName);
   if (!tasks.length) return null;
   return (
     <section

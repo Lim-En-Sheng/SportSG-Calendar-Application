@@ -13,6 +13,7 @@ export function attentionTasks(
   role: Role,
   coachId: string,
   now: string,
+  userName?: string,
 ): AttentionTask[] {
   if (role === "Admin")
     return reportRows(state)
@@ -68,7 +69,7 @@ export function attentionTasks(
             ]
           : [];
       }
-      if (!isCurrentHeadCoach(s.headCoachName)) return [];
+      if (!isCurrentHeadCoach(s.headCoachName, userName)) return [];
       const started = s.date + "T" + s.start <= now;
       const needsAttendance =
         started &&

@@ -1,10 +1,12 @@
+> **Authentication migration:** The cloud app now requires name/SportSync ID and password login. Follow [SUPABASE_AUTH_SETUP.md](SUPABASE_AUTH_SETUP.md) before deploying it. The anonymous setup below is legacy bootstrap guidance only.
+
 ﻿# Supabase setup and migration
 
-Coach Calendar now defaults to Supabase project `dbriqiypbwfsswztdidf`. The existing demo account selector remains; this is not authenticated role-based access.
+Coach Calendar now defaults to Supabase project `dbriqiypbwfsswztdidf`. The cloud app requires the authentication migration in SUPABASE_AUTH_SETUP.md. The anonymous demo bootstrap below describes the legacy database setup.
 
 ## Database setup
 
-Run `supabase/setup-demo.sql` in Supabase **SQL Editor > New query > Run**. It is safe to rerun: existing data and revision numbers are retained. The publishable key in `src/supabase.ts` is intended for browser use; never add a service-role key or database password there.
+Run `supabase/setup-demo.sql` in Supabase **SQL Editor > New query > Run**. Only use this bootstrap before installing authentication. After that, use setup-auth.sql; rerunning setup-demo.sql is intentionally blocked. The publishable key in `src/supabase.ts` is intended for browser use; never add a service-role key or database password there.
 
 The setup script creates:
 
@@ -13,7 +15,7 @@ The setup script creates:
 - Public `coach_calendar_read` and `coach_calendar_save` RPCs. Saves are atomic and reject stale revisions; clients cannot bypass them with direct table writes.
 - A read-only revision notification table for Realtime, with 15-second polling fallback in the app.
 
-**Demo access expires on 10 December 2026 UTC. Until then, anyone with the public project details can read or change the demo through the RPCs.** UI-selected roles are not security boundaries. Use fictional data only. Add Supabase Auth and user-specific policies before real use. Private tables are protected from direct anonymous access, but the deliberately public demo RPCs expose their data.
+**Legacy anonymous demo access expires on 10 July 2027 UTC. Until authentication is installed, anyone with the public project details can read or change the demo through the RPCs.** UI-selected roles are not security boundaries. Use fictional data only. Add Supabase Auth and user-specific policies before real use. Private tables are protected from direct anonymous access, but the deliberately public demo RPCs expose their data.
 
 ## Local development and backups
 

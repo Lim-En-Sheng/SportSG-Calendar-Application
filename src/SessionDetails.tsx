@@ -17,7 +17,7 @@ export function SessionDetails({
   action?: ReactNode;
   onAction?: () => void;
 }) {
-  const { state, role, coachId, now } = useStore();
+  const { state, role, coachId, now, userName } = useStore();
   const current = state.sessions.find((s) => s.id === session.id);
   if (!current) return <p>This programme is no longer available.</p>;
   if (current.cancelled)
@@ -42,7 +42,7 @@ export function SessionDetails({
   const canSeeTimeline =
     role === "Admin" ||
     (role === "Head Coach"
-      ? isCurrentHeadCoach(current.headCoachName)
+      ? isCurrentHeadCoach(current.headCoachName, userName)
       : state.assignments.some(
           (a) => a.sessionId === current.id && a.coachId === coachId,
         ));
@@ -64,7 +64,7 @@ export function SessionDetails({
               View reports
             </Link>
           ) : role === "Head Coach" &&
-            isCurrentHeadCoach(current.headCoachName) ? (
+            isCurrentHeadCoach(current.headCoachName, userName) ? (
             <Link
               className="button primary"
               to={

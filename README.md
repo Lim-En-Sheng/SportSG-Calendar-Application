@@ -17,7 +17,7 @@ A coaching operations web application that brings programme scheduling, coach as
 ---
 
 > **Project status — Functional local prototype**  
-> Shared demo data uses Supabase. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for setup and local development. Login is still a demo account selector; authenticated role enforcement and connected spreadsheet accounts are not implemented.
+> Shared demo data uses Supabase. See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for setup and local development. Cloud login uses name/SportSync ID and password with approved Supabase profiles. Follow [the authentication rollout](SUPABASE_AUTH_SETUP.md) before deploying. Local fixture mode retains the demo selector. Connected spreadsheet accounts are not implemented.
 
 ## ✨ What you can do
 
@@ -177,7 +177,7 @@ npm.cmd run preview
 
 ## 🎮 Try the demo
 
-The root URL and **/login** open the login page. Click **Full name / Coach ID**, select a demo account, and click **Log in**. The password field is greyed out and disabled.
+The root URL and **/login** open the login page. In cloud mode, enter your approved **Full name / SportSync ID** and password. Provisioned `DEMO-` accounts use `SportSG`. Complete [Supabase Auth setup](SUPABASE_AUTH_SETUP.md) first. The offline `VITE_DATA_MODE=local` test mode retains the account selector and disabled password field.
 
 | Account                                                                       | Role                                                           |
 | :---------------------------------------------------------------------------- | :------------------------------------------------------------- |

@@ -1,7 +1,8 @@
+import { AuthProvider } from "./auth";
+import { useAuth } from "./useAuth";
 import { UnsavedNavigation } from "./UnsavedNavigation";
 import { confirmDiscard } from "./unsavedChanges";
 import { attentionTasks } from "./attentionTasks";
-import { CURRENT_HEAD_COACH } from "./headCoaches";
 import { cloudEnabled } from "./dataConfig";
 import { useState } from "react";
 import {
@@ -33,12 +34,14 @@ function Guard({ roles, children }: { roles: Role[]; children: ReactNode }) {
   return roles.includes(role) ? children : <Navigate to="/calendar" replace />;
 }
 function Shell() {
+  const auth = useAuth();
   const {
     state,
     role,
     signedIn,
     signOut,
     coachId,
+    userName,
 
     now,
     notice,
@@ -47,17 +50,24 @@ function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate(),
     [profile, setProfile] = useState(false);
-  const name =
-    role === "Admin"
-      ? "Admin"
-      : role === "Head Coach"
-        ? CURRENT_HEAD_COACH
-        : state.coaches.find((c) => c.id === coachId)!.name;
-  const attentionCount = attentionTasks(state, role, coachId, now).length;
+  const name = userName;
+  const attentionCount = attentionTasks(
+    state,
+    role,
+    coachId,
+    now,
+    userName,
+  ).length;
   const initials = name
     .split(" ")
     .map((n) => n[0])
     .join("");
+  if (cloudEnabled && auth.loading)
+    return (
+      <main className="page">
+        <p role="status">Loading your account...</p>
+      </main>
+    );
   if (pathname === "/" || pathname === "/login") return <Login />;
   if (!signedIn) return <Navigate to="/login" replace />;
   return (
@@ -214,12 +224,14 @@ const router = createBrowserRouter(
     {
       path: "*",
       element: (
-        <StoreProvider>
-          <ErrorBoundary>
-            <UnsavedNavigation />
-            <Shell />
-          </ErrorBoundary>
-        </StoreProvider>
+        <AuthProvider>
+          <StoreProvider>
+            <ErrorBoundary>
+              <UnsavedNavigation />
+              <Shell />
+            </ErrorBoundary>
+          </StoreProvider>
+        </AuthProvider>
       ),
     },
   ],
