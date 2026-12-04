@@ -14,7 +14,7 @@ revoke all on public.coach_calendar_revision from anon, authenticated;
 grant select on public.coach_calendar_revision to anon, authenticated;
 drop policy if exists demo_revision_read on public.coach_calendar_revision;
 create policy demo_revision_read on public.coach_calendar_revision for select to anon, authenticated
-  using (now() < timestamptz '2026-12-10 00:00:00+00');
+  using (now() < timestamptz '2027-7-10 00:00:00+00');
 
 -- One row per entity (or per coach/month for keyed state). JSON retains exact
 -- hourly evidence while indexed generated columns support SQL joins/reports.
@@ -46,7 +46,7 @@ create or replace function public.coach_calendar_read() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare current_revision bigint; result jsonb; table_name text; part jsonb;
 begin
-  if now() >= timestamptz '2026-12-10 00:00:00+00' then raise exception 'Demo access expired. Configure authenticated access.' using errcode='42501'; end if;
+  if now() >= timestamptz '2027-7-10 00:00:00+00' then raise exception 'Demo access expired. Configure authenticated access.' using errcode='42501'; end if;
   -- Shared lock prevents a mixed snapshot while a save updates several tables.
   select revision into current_revision from public.coach_calendar_revision where id=1 for share;
   if current_revision=0 then return jsonb_build_object('revision',0,'state',null); end if;
@@ -66,7 +66,7 @@ create or replace function public.coach_calendar_save(expected_revision bigint, 
 language plpgsql security definer set search_path = '' as $$
 declare current_revision bigint; table_name text; items jsonb; id_expression text;
 begin
-  if now() >= timestamptz '2026-12-10 00:00:00+00' then raise exception 'Demo access expired. Configure authenticated access.' using errcode='42501'; end if;
+  if now() >= timestamptz '2027-7-10 00:00:00+00' then raise exception 'Demo access expired. Configure authenticated access.' using errcode='42501'; end if;
   if expected_revision is null or expected_revision < 0 then raise exception 'Invalid revision'; end if;
   select revision into current_revision from public.coach_calendar_revision where id=1 for update;
   if current_revision <> expected_revision then raise exception 'Another workstation changed the demo. Review the latest data and try again.' using errcode='40001'; end if;

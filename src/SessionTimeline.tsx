@@ -59,7 +59,9 @@ export function SessionTimeline({
             {!details && (
               <>
                 <p className="small">
-                  {session.date} ? {session.start}?{session.end} ? SGT
+                  {session.date} {"\u00b7"} {session.start}
+                  {"\u2013"}
+                  {session.end} {"\u00b7"} SGT
                 </p>
                 <SessionStatus session={session} />
               </>
