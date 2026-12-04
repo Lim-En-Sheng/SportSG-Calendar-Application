@@ -62,7 +62,7 @@ export function Login() {
                 list="demo-login-accounts"
                 aria-describedby="account-help"
                 required
-                placeholder="Select a test ID or enter your name / SportSync ID"
+                placeholder="Enter your name / SportSync ID or select a test ID or e"
               />
               <datalist id="demo-login-accounts">
                 {demoAccounts.map((coach) => (
@@ -97,8 +97,11 @@ export function Login() {
               ))}
               <option value="admin">Admin</option>
             </select>
+              
           )}
-
+          <p id="account-help" className="login-field-help">
+                HC: Head Coach · AC: Assistant Coach
+          </p>
           <label htmlFor="login-password">Password</label>
           <input
             id="login-password"
