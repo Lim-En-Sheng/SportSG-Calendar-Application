@@ -62,7 +62,7 @@ export function Login() {
                 list="demo-login-accounts"
                 aria-describedby="account-help"
                 required
-                placeholder="Enter your name / SportSync ID or select a test ID or e"
+                placeholder="Enter your name / SportSync ID or select a test ID"
               />
               <datalist id="demo-login-accounts">
                 {demoAccounts.map((coach) => (
