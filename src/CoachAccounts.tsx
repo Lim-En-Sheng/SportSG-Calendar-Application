@@ -89,8 +89,8 @@ export function CoachAccounts() {
         </Button>
       </div>
       <p className="muted">
-        Manage SportSync login IDs. Updating an ID keeps assignments and
-        attendance linked.
+        Manage coach names, SportSync IDs, roles and account access. Existing
+        records stay linked.
       </p>
       {notice && <p role="status">{notice}</p>}
       {error && (
@@ -145,7 +145,7 @@ export function CoachAccounts() {
                           setEditing(a);
                         }}
                       >
-                        Edit ID
+                        Edit coach
                         <span className="sr-only"> for {a.full_name}</span>
                       </Button>
                     </td>
@@ -163,7 +163,7 @@ export function CoachAccounts() {
             setEditing(undefined);
             setNotice(
               editing
-                ? "SportSync ID updated. Use the new ID with the existing password."
+                ? "Coach updated. Changes apply when the coach refreshes or signs in again."
                 : "Coach account created. The coach can now sign in.",
             );
             void refresh();
@@ -182,15 +182,19 @@ function AccountEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(""),
+  const [name, setName] = useState(account?.full_name ?? ""),
     [login, setLogin] = useState(account?.sportsync_id ?? ""),
-    [role, setRole] = useState("Assistant Coach"),
+    [role, setRole] = useState(account?.role ?? "Assistant Coach"),
+    [active, setActive] = useState(account?.active ?? true),
     [password, setPassword] = useState("SportSG"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const unsaved = useUnsavedChanges(
     account
-      ? login !== account.sportsync_id
+      ? login !== account.sportsync_id ||
+          name !== account.full_name ||
+          role !== account.role ||
+          active !== account.active
       : !!name ||
           !!login ||
           role !== "Assistant Coach" ||
@@ -200,10 +204,7 @@ function AccountEditor({
     if (!busy && unsaved.discard()) onClose();
   };
   return (
-    <Modal
-      title={account ? "Update SportSync ID" : "Add coach account"}
-      onClose={close}
-    >
+    <Modal title={account ? "Edit coach" : "Add coach account"} onClose={close}>
       <form
         className="stack"
         ref={unsaved.ref}
@@ -215,7 +216,14 @@ function AccountEditor({
           try {
             await accountRequest(
               account
-                ? { action: "update", id: account.id, sportsync_id: login }
+                ? {
+                    action: "update",
+                    id: account.id,
+                    sportsync_id: login,
+                    full_name: name,
+                    role,
+                    active,
+                  }
                 : {
                     action: "create",
                     full_name: name,
@@ -234,28 +242,50 @@ function AccountEditor({
         }}
       >
         <fieldset disabled={busy} className="stack">
-          {account ? (
-            <p>
-              {account.full_name} ({account.role})
-            </p>
-          ) : (
-            <>
-              <label>
-                Full name
-                <input
-                  required
-                  maxLength={160}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <label>
-                Role
-                <select value={role} onChange={(e) => setRole(e.target.value)}>
+          <label>
+            Full name
+            <input
+              required
+              maxLength={160}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            Role
+            <select
+              value={role}
+              disabled={account?.role === "Admin"}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              {account?.role === "Admin" ? (
+                <option>Admin</option>
+              ) : (
+                <>
                   <option>Assistant Coach</option>
                   <option>Head Coach</option>
+                </>
+              )}
+            </select>
+          </label>
+          {account && (
+            <>
+              <label>
+                Account status
+                <select
+                  value={active ? "active" : "inactive"}
+                  disabled={account.role === "Admin"}
+                  onChange={(e) => setActive(e.target.value === "active")}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
                 </select>
               </label>
+              <p className="small muted">
+                The password stays unchanged. Inactive accounts cannot access
+                shared data. Existing programme assignments remain; review them
+                separately when changing roles or deactivating a coach.
+              </p>
             </>
           )}
           <label>
@@ -297,7 +327,7 @@ function AccountEditor({
               Cancel
             </Button>
             <Button type="submit">
-              {busy ? "Saving..." : account ? "Update ID" : "Create account"}
+              {busy ? "Saving..." : account ? "Save changes" : "Create account"}
             </Button>
           </div>
         </fieldset>

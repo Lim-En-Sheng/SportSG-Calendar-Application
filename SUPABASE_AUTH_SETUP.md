@@ -77,3 +77,9 @@ Before using the controls:
 The function verifies the caller's Supabase token and active Admin profile for every action. The SQL function is callable only by the server role and rechecks the Admin profile. No service key is sent to the browser. Coach/profile insertion is transactional; if it fails, the server attempts to remove the newly created Auth user. Shared data must have been initialised before adding accounts (save a programme first on a new empty installation). The migration increments the shared revision, so concurrent stale saves are rejected instead of overwriting newly created coaches.
 
 Checks: `npm run test:accounts:database` and `npm run test:auth:browser`. Browser tests mock the account service; smoke-test the hosted function after deployment.
+
+### Editing coach details
+
+Admin -> Coaches -> Edit coach now supports full name, SportSync ID, Head Coach/Assistant Coach role, and Active/Inactive status. Passwords remain unchanged. Existing assignments are retained when changing roles or disabling access; review ongoing programme assignments separately. Renaming a head coach updates matching programme references; renaming an assistant updates their linked coach record. Moving a head coach to Assistant Coach creates a linked coach record if needed; subsequent role changes reuse it. Admin accounts can have their name/ID edited here, but their role and active status are protected.
+
+To enable this update, rerun the updated `supabase/setup-account-management.sql`, redeploy `coach-calendar-accounts` using the command above, then deploy the frontend. Existing users should refresh or sign in again to load their updated profile. Database permissions enforce inactive status immediately on subsequent requests.

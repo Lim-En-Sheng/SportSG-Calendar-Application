@@ -98,6 +98,76 @@ test("account management restricts access, creates linked coaches and preserves 
         .length,
       count,
     );
+
+    await db.query(
+      "select public.coach_calendar_edit_account($1,$2,'RENAMED','Renamed coach','Head Coach',false)",
+      [admin, coach],
+    );
+    const changed = (
+      await db.query<{ coach_id: string; role: string; active: boolean }>(
+        "select coach_id,role,active from public.coach_calendar_profiles where id=$1",
+        [coach],
+      )
+    ).rows[0];
+    assert.equal(changed.coach_id, before.coach_id);
+    assert.equal(changed.role, "Head Coach");
+    assert.equal(changed.active, false);
+    assert.equal(
+      (
+        await db.query<{ data: { name: string } }>(
+          "select data from coach_calendar_private.coaches where id=$1",
+          [before.coach_id],
+        )
+      ).rows[0].data.name,
+      "Renamed coach",
+    );
+    await db.query(
+      "insert into coach_calendar_private.sessions(id,data) values('owned',$1::jsonb)",
+      [JSON.stringify({ id: "owned", headCoachName: "New head" })],
+    );
+    await db.query(
+      "select public.coach_calendar_edit_account($1,$2,'HC','Renamed head','Assistant Coach',true)",
+      [admin, head],
+    );
+    assert.equal(
+      (
+        await db.query<{ data: { headCoachName: string } }>(
+          "select data from coach_calendar_private.sessions where id='owned'",
+        )
+      ).rows[0].data.headCoachName,
+      "Renamed head",
+    );
+    assert.ok(
+      (
+        await db.query<{ coach_id: string }>(
+          "select coach_id from public.coach_calendar_profiles where id=$1",
+          [head],
+        )
+      ).rows[0].coach_id,
+    );
+    await assert.rejects(
+      db.query(
+        "select public.coach_calendar_edit_account($1,$2,'ADMIN','Admin','Assistant Coach',false)",
+        [admin, admin],
+      ),
+      /Admin role and access/,
+    );
+    await assert.rejects(
+      db.query(
+        "select public.coach_calendar_edit_account($1,$2,'ADMIN','Admin','Head Coach',true)",
+        [coach, head],
+      ),
+      /Administrator access required/,
+    );
+    await db.exec("set role authenticated");
+    await assert.rejects(
+      db.query(
+        "select public.coach_calendar_edit_account($1,$2,'HACK','Hack','Head Coach',true)",
+        [admin, head],
+      ),
+      /permission denied/,
+    );
+    await db.exec("reset role");
   } finally {
     await db.close();
   }

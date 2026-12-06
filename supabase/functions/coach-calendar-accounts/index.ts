@@ -62,19 +62,30 @@ Deno.serve(async (req) => {
         400,
       );
     if (body.action === "update") {
+      if (
+        typeof body.full_name !== "string" ||
+        !body.full_name.trim() ||
+        body.full_name.length > 160 ||
+        !["Admin", "Assistant Coach", "Head Coach"].includes(body.role) ||
+        typeof body.active !== "boolean"
+      )
+        return reply({ error: "Enter a name, role and account status" }, 400);
       if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id))
         return reply({ error: "Invalid account" }, 400);
-      const { error } = await service.rpc("coach_calendar_manage_account", {
+      const { error } = await service.rpc("coach_calendar_edit_account", {
         actor: auth.user.id,
         target: body.id,
         login_id: login,
+        display_name: body.full_name,
+        coach_role: body.role,
+        enabled: body.active,
       });
       return error
         ? reply(
             {
               error:
                 error.code === "23505"
-                  ? "This SportSync ID is already in use"
+                  ? "This SportSync ID or head coach name is already in use"
                   : "Could not update the account. Check the account-management SQL migration.",
             },
             400,

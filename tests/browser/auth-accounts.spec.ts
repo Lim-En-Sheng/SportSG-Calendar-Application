@@ -64,6 +64,14 @@ test("admin creates a coach and edits its login ID", async ({ page }) => {
         if (b.action === "update") {
           expect(b.id).toBe("new");
           accounts[1].sportsync_id = b.sportsync_id;
+          expect(b.full_name).toBe("Renamed Coach");
+          expect(b.role).toBe("Head Coach");
+          expect(b.active).toBe(false);
+          Object.assign(accounts[1], {
+            full_name: b.full_name,
+            role: b.role,
+            active: b.active,
+          });
         }
         return route.fulfill({ json: { ok: true } });
       }
@@ -86,10 +94,15 @@ test("admin creates a coach and edits its login ID", async ({ page }) => {
     .click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("TEST-123", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Edit ID for Test Coach" }).click();
+  await page.getByRole("button", { name: "Edit coach for Test Coach" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("SportSync ID", { exact: true }).fill("TEST-456");
-  await dialog.getByRole("button", { name: "Update ID", exact: true }).click();
+  await dialog.getByLabel("Full name", { exact: true }).fill("Renamed Coach");
+  await dialog.getByRole("combobox", { name: "Role", exact: true }).selectOption("Head Coach");
+  await dialog.getByRole("combobox", { name: "Account status", exact: true }).selectOption("inactive");
+  await dialog
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
   await expect(page.getByText("TEST-456", { exact: true })).toBeVisible();
   await expect(page.getByText("TEST-123", { exact: true })).toHaveCount(0);
 });
