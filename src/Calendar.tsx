@@ -61,7 +61,13 @@ export function Calendar() {
   const [availabilitySessions, setAvailabilitySessions] = useState<Session[]>(
     [],
   );
-  const available = state.availability[coachId] ?? [];
+  const available = (state.availability[coachId] ?? []).filter((date) =>
+    activeSessions.some(
+      (session) =>
+        session.date === date &&
+        (state.availabilitySlots?.[coachId]?.[session.id]?.length ?? 0) > 0,
+    ),
+  );
   const assistant = role === "Assistant Coach";
   const head = role === "Head Coach";
   const isAssigned = (id: string) =>
@@ -604,7 +610,7 @@ export function Calendar() {
                 >
                   {available.includes(viewSession.date) &&
                   (state.availabilitySlots?.[coachId]?.[viewSession.id]
-                    ?.length ?? 1) > 0
+                    ?.length ?? 0) > 0
                     ? "Update availability"
                     : "Add availability"}
                 </Button>
@@ -867,12 +873,7 @@ function AvailabilitySlots({
   onSave: (value: Record<string, string[]>) => void;
 }) {
   const [choices, setChoices] = useState<Record<string, string[]>>(() =>
-    Object.fromEntries(
-      sessions.map((s) => [
-        s.id,
-        value[s.id] ?? (available ? blocks(s).map((b) => b.start) : []),
-      ]),
-    ),
+    Object.fromEntries(sessions.map((s) => [s.id, value[s.id] ?? []])),
   );
   const all = sessions.every((s) =>
     blocks(s).every((b) => choices[s.id].includes(b.start)),
@@ -958,7 +959,7 @@ export function Sessions() {
   const isPending = (s: Session) =>
     !!state.availabilitySubmissions?.[coachId]?.[s.date.slice(0, 7)] &&
     !!state.availability[coachId]?.includes(s.date) &&
-    (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 1) > 0;
+    (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 0) > 0;
   const [request, setRequest] = useState<string | null>(null);
   const [detail, setDetail] = useState<Session | null>(null);
   const [reason, setReason] = useState("");
@@ -1024,7 +1025,7 @@ export function Sessions() {
           : state.coaches.some(
               (c) =>
                 state.availability[c.id]?.includes(s.date) &&
-                (state.availabilitySlots?.[c.id]?.[s.id]?.length ?? 1) > 0,
+                (state.availabilitySlots?.[c.id]?.[s.id]?.length ?? 0) > 0,
             ))
       );
     return (

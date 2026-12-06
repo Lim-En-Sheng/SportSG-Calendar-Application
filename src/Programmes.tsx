@@ -1,9 +1,11 @@
+import { CoachAccounts } from "./CoachAccounts";
 import { useUnsavedChanges } from "./unsavedChanges";
 import { SessionStatus } from "./SessionStatus";
 import { SessionDetails } from "./SessionDetails";
 import { HEAD_COACH_NAMES } from "./headCoaches";
 import {
   assignmentBlocks,
+  clearProgrammeAvailability,
   findProgrammeOverlap,
   findHeadCoachOverlap,
 } from "./model";
@@ -43,7 +45,10 @@ export function Programmes() {
     if (
       !(await commit("Programme cancelled", deleting.title, (s) => {
         const session = s.sessions.find((p) => p.id === deleting.id);
-        if (session) session.cancelled = true;
+        if (session) {
+          session.cancelled = true;
+          clearProgrammeAvailability(s, session);
+        }
         for (const assignment of s.assignments) {
           if (assignment.sessionId === deleting.id) assignment.cancelled = true;
         }
@@ -892,7 +897,7 @@ function ProgrammeEditor({
 }
 
 export function Coaches() {
-  const { state } = useStore(),
+  const { state, role } = useStore(),
     [query, setQuery] = useState("");
   return (
     <>
@@ -900,6 +905,7 @@ export function Coaches() {
         title="Coaches"
         subtitle="Basketball Academy · Your coaching team"
       />
+      {role === "Admin" && <CoachAccounts />}
       <label className="search">
         Find coach
         <input

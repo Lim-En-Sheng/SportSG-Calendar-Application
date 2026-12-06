@@ -93,10 +93,9 @@ export function AssignmentEditor({
                   assignmentBlocks(a, session).some((b) => same(b, slot)),
               ) ||
               (state.availability[c.id]?.includes(session.date) &&
-                (
-                  state.availabilitySlots?.[c.id]?.[session.id] ??
-                  blocks(session).map((b) => b.start)
-                ).includes(slot.start)),
+                (state.availabilitySlots?.[c.id]?.[session.id] ?? []).includes(
+                  slot.start,
+                )),
           );
           return (
             <fieldset className="card stack" key={slot.start + "-" + slot.end}>

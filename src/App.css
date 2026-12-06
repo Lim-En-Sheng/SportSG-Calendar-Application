@@ -440,6 +440,9 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.daily-panel .empty-actions + .button {
+  margin-top: 12px;
+}
 @media (max-width: 600px) {
   .empty-actions .button {
     width: 100%;

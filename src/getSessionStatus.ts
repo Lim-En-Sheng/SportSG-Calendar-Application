@@ -7,6 +7,7 @@ export function sessionStatus(
   coachId: string,
   now: string,
   userName?: string,
+  showAssignmentCancellation = true,
 ) {
   const assignments = state.assignments.filter(
     (a) => a.sessionId === session.id && a.coachId === coachId,
@@ -18,7 +19,8 @@ export function sessionStatus(
         isCurrentHeadCoach(session.headCoachName, userName);
   if (
     session.cancelled ||
-    (role === "Assistant Coach" &&
+    (showAssignmentCancellation &&
+      role === "Assistant Coach" &&
       !assigned &&
       assignments.some((a) => a.cancelled))
   )
@@ -29,7 +31,7 @@ export function sessionStatus(
   if (
     state.availability[coachId]?.includes(session.date) &&
     state.availabilitySubmissions?.[coachId]?.[session.date.slice(0, 7)] &&
-    (state.availabilitySlots?.[coachId]?.[session.id]?.length ?? 1) > 0
+    (state.availabilitySlots?.[coachId]?.[session.id]?.length ?? 0) > 0
   )
     return "Availability submitted";
   return "Available to apply";

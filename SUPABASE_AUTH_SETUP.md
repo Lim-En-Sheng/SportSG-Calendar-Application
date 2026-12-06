@@ -58,3 +58,22 @@ npm run test:auth:browser
 ```
 
 Database tests use local PostgreSQL through PGlite. Auth browser tests mock all Supabase HTTP and Realtime calls; they do not create accounts or modify the real project. The Edge Function must also be smoke-tested after deployment because the local frontend tests do not execute the hosted function.
+
+## Admin coach account settings
+
+Admin -> Coaches -> Coach account settings supports adding assistant/head coach accounts and editing SportSync IDs. Existing auth UUIDs and coach record IDs remain unchanged when editing a login ID, preserving linked records. New assistant accounts get a linked coach record; head coaches are associated with programmes by their full name. The initial password is editable and defaults to SportSG for testing. New accounts do not automatically enter the static demo-login suggestion list; type their ID to sign in.
+
+Before using the controls:
+
+1. Run `supabase/setup-account-management.sql` in Supabase SQL Editor after the auth setup. It preserves existing records and installs a server-only transaction for profile/coach changes.
+2. From the project folder, deploy:
+
+   ```powershell
+   npx.cmd supabase functions deploy coach-calendar-accounts --project-ref dbriqiypbwfsswztdidf --no-verify-jwt --use-api
+   ```
+
+3. Deploy the updated frontend when ready. Sign in as Admin and open Coaches. Create a test coach, sign in with its ID and password, then update its ID and verify the new ID works with the same password.
+
+The function verifies the caller's Supabase token and active Admin profile for every action. The SQL function is callable only by the server role and rechecks the Admin profile. No service key is sent to the browser. Coach/profile insertion is transactional; if it fails, the server attempts to remove the newly created Auth user. Shared data must have been initialised before adding accounts (save a programme first on a new empty installation). The migration increments the shared revision, so concurrent stale saves are rejected instead of overwriting newly created coaches.
+
+Checks: `npm run test:accounts:database` and `npm run test:auth:browser`. Browser tests mock the account service; smoke-test the hosted function after deployment.

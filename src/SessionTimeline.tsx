@@ -63,7 +63,10 @@ export function SessionTimeline({
                   {"\u2013"}
                   {session.end} {"\u00b7"} SGT
                 </p>
-                <SessionStatus session={session} />
+                <SessionStatus
+                  session={session}
+                  showAssignmentCancellation={false}
+                />
               </>
             )}
             <p className="small muted">
@@ -105,7 +108,7 @@ export function SessionTimeline({
                     >
                       {state.availability[coachId]?.includes(session.date) &&
                       (state.availabilitySlots?.[coachId]?.[session.id]
-                        ?.length ?? 1) > 0
+                        ?.length ?? 0) > 0
                         ? "Update availability"
                         : "Add availability"}
                     </Button>
@@ -138,8 +141,7 @@ export function SessionTimeline({
                           session.date.slice(0, 7)
                         ] &&
                         (
-                          state.availabilitySlots?.[c.id]?.[session.id] ??
-                          slots.map((b) => b.start)
+                          state.availabilitySlots?.[c.id]?.[session.id] ?? []
                         ).includes(slot.start))),
                 );
                 return (

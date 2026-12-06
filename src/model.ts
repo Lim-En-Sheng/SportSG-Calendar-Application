@@ -82,6 +82,34 @@ export type State = {
   requests: ChangeRequest[];
   audit: Audit[];
 };
+
+// Availability belongs to a programme, never to a replacement on the same date.
+export function clearProgrammeAvailability(state: State, session: Session) {
+  for (const coachId of new Set([
+    ...Object.keys(state.availability),
+    ...Object.keys(state.availabilitySlots ?? {}),
+  ])) {
+    const choices = state.availabilitySlots?.[coachId];
+    if (choices) delete choices[session.id];
+    const hasOtherProgramme = state.sessions.some(
+      (s) =>
+        s.id !== session.id &&
+        !s.cancelled &&
+        s.date === session.date &&
+        (choices?.[s.id]?.length ?? 0) > 0,
+    );
+    if (!hasOtherProgramme && state.availability[coachId]) {
+      state.availability[coachId] = state.availability[coachId].filter(
+        (date) => date !== session.date,
+      );
+    }
+    const month = session.date.slice(0, 7);
+    if (!state.availability[coachId]?.some((date) => date.startsWith(month))) {
+      const submissions = state.availabilitySubmissions?.[coachId];
+      if (submissions) delete submissions[month];
+    }
+  }
+}
 export type ReportRow = {
   id: string;
   coach: string;

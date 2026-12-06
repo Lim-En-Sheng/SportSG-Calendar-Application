@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/model.test.ts",
+    "test": "node --test tests/model.test.ts tests/programme-availability.test.ts",
     "test:browser": "playwright test",
     "format": "prettier --write src tests playwright.config.ts",
     "test:database": "node --test tests/supabase.test.ts",
@@ -17,7 +17,8 @@
     "build:github": "tsc -b && vite build --mode github",
     "test:auth:database": "node --test tests/auth-database.test.ts",
     "test:auth:browser": "playwright test --config playwright.auth.config.ts",
-    "auth:provision-demo": "node scripts/provision-demo-auth.mjs"
+    "auth:provision-demo": "node scripts/provision-demo-auth.mjs",
+    "test:accounts:database": "node --test tests/account-management.test.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

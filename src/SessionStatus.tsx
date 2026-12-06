@@ -1,9 +1,23 @@
 ﻿import type { Session } from "./model";
 import { useStore } from "./store";
 import { sessionStatus } from "./getSessionStatus";
-export function SessionStatus({ session }: { session: Session }) {
+export function SessionStatus({
+  session,
+  showAssignmentCancellation = true,
+}: {
+  session: Session;
+  showAssignmentCancellation?: boolean;
+}) {
   const { state, role, coachId, now, userName } = useStore();
-  const label = sessionStatus(state, session, role, coachId, now, userName);
+  const label = sessionStatus(
+    state,
+    session,
+    role,
+    coachId,
+    now,
+    userName,
+    showAssignmentCancellation,
+  );
   return (
     <span
       className={
