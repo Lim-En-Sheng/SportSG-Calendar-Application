@@ -1,4 +1,4 @@
-﻿import { createContext, useContext } from "react";
+import { createContext, useContext } from "react";
 import type { Role } from "./model";
 export type AuthProfile = {
   id: string;
@@ -7,6 +7,8 @@ export type AuthProfile = {
   coach_id: string | null;
   role: Role;
   active: boolean;
+  /** Lead head coach: manages every programme. */
+  lead?: boolean;
 };
 export type AuthValue = {
   profile: AuthProfile | null;

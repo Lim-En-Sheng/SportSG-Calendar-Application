@@ -12,6 +12,12 @@
     "coach_id": null
   },
   {
+    "full_name": "Sengkang Centre HC",
+    "sportsync_id": "DEMO-head-sengkang",
+    "role": "Head Coach",
+    "coach_id": null
+  },
+  {
     "full_name": "Marcus Tan",
     "sportsync_id": "DEMO-c1",
     "role": "Assistant Coach",

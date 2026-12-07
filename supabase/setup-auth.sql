@@ -11,6 +11,9 @@ create table if not exists public.coach_calendar_profiles (
 );
 alter table public.coach_calendar_profiles add column if not exists sportsync_id_normalized text generated always as (lower(trim(sportsync_id))) stored;
 alter table public.coach_calendar_profiles add column if not exists full_name_normalized text generated always as (lower(trim(full_name))) stored;
+-- A lead head coach manages assignments and attendance for every programme.
+alter table public.coach_calendar_profiles add column if not exists lead boolean not null default false;
+update public.coach_calendar_profiles set lead=true where role='Head Coach' and lower(trim(sportsync_id))='demo-head';
 create unique index if not exists cc_profile_login_id on public.coach_calendar_profiles(lower(trim(sportsync_id)));
 create unique index if not exists cc_head_profile_name on public.coach_calendar_profiles(lower(trim(full_name))) where role='Head Coach';
 create unique index if not exists cc_profile_coach_id on public.coach_calendar_profiles(coach_id) where coach_id is not null;
@@ -26,6 +29,8 @@ create policy demo_revision_read on public.coach_calendar_revision for select to
 
 -- Atomically rate-limit identifier/password attempts. Only the server function can call this.
 create table if not exists coach_calendar_private.login_attempts(key text primary key, started timestamptz not null, attempts integer not null);
+alter table coach_calendar_private.login_attempts enable row level security;
+revoke all on coach_calendar_private.login_attempts from public,anon,authenticated;
 create or replace function public.coach_calendar_login_attempt(bucket text) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare amount integer;
@@ -41,7 +46,7 @@ grant execute on function public.coach_calendar_login_attempt(text) to service_r
 
 create or replace function coach_calendar_private.authorize_save(previous jsonb, proposed jsonb) returns void
 language plpgsql security definer set search_path='' as $$
-declare p public.coach_calendar_profiles; item jsonb; old_item jsonb; field text; key text; nested_key text; owned text[]; assignment_ids text[];
+declare p public.coach_calendar_profiles; item jsonb; old_item jsonb; field text; key text; nested_key text; owned text[]; own_records text[]; assignment_ids text[];
 begin
  select * into p from public.coach_calendar_profiles where id=auth.uid() and active;
  if not found then raise exception 'Approved account required' using errcode='42501'; end if;
@@ -81,7 +86,7 @@ begin
    if not (previous->'requests') @> jsonb_build_array(item) and (item->>'status' is distinct from 'Pending' or not coalesce((item->>'assignmentId')=any(assignment_ids),false)) then raise exception 'Invalid change request' using errcode='42501'; end if;
   end loop;
  else
-  select coalesce(array_agg(s->>'id'),'{}') into owned from jsonb_array_elements(previous->'sessions') s where lower(trim(s->>'headCoachName'))=lower(trim(p.full_name)) and not coalesce((s->>'cancelled')::boolean,false);
+  select coalesce(array_agg(s->>'id'),'{}') into owned from jsonb_array_elements(previous->'sessions') s where (p.lead or lower(trim(s->>'headCoachName'))=lower(trim(p.full_name))) and not coalesce((s->>'cancelled')::boolean,false);
   foreach field in array array['availability','availabilitySubmissions','drafts','submissions'] loop
    if coalesce(proposed->field,'null') is distinct from coalesce(previous->field,'null') then raise exception 'Cannot change coach submissions' using errcode='42501'; end if;
   end loop;
@@ -93,8 +98,10 @@ begin
    if not exists(select 1 from jsonb_array_elements(previous->'assignments') a where a->>'id'=item->>'id') and not (item->>'sessionId')=any(owned) then raise exception 'Cannot assign outside your programmes' using errcode='42501'; end if;
   end loop;
   select coalesce(array_agg(a->>'id'),'{}') into assignment_ids from jsonb_array_elements(proposed->'assignments') a where (a->>'sessionId')=any(owned);
+  -- A head coach's own attendance ('hc:<session id>') only for sessions they are personally in charge of.
+  select coalesce(array_agg('hc:'||(s->>'id')),'{}') into own_records from jsonb_array_elements(previous->'sessions') s where lower(trim(s->>'headCoachName'))=lower(trim(p.full_name)) and not coalesce((s->>'cancelled')::boolean,false);
   for key in select jsonb_object_keys(coalesce(previous->'attendance','{}')||coalesce(proposed->'attendance','{}')) loop
-   if proposed->'attendance'->key is distinct from previous->'attendance'->key and not key=any(assignment_ids) then raise exception 'Cannot record attendance outside your programmes' using errcode='42501'; end if;
+   if proposed->'attendance'->key is distinct from previous->'attendance'->key and not key=any(assignment_ids) and not key=any(own_records) then raise exception 'Cannot record attendance outside your programmes' using errcode='42501'; end if;
   end loop;
   for item in select value from jsonb_array_elements(previous->'requests') loop
    select value into old_item from jsonb_array_elements(proposed->'requests') where value->>'id'=item->>'id';

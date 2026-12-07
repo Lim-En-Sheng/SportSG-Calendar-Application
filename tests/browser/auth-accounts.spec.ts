@@ -98,8 +98,12 @@ test("admin creates a coach and edits its login ID", async ({ page }) => {
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("SportSync ID", { exact: true }).fill("TEST-456");
   await dialog.getByLabel("Full name", { exact: true }).fill("Renamed Coach");
-  await dialog.getByRole("combobox", { name: "Role", exact: true }).selectOption("Head Coach");
-  await dialog.getByRole("combobox", { name: "Account status", exact: true }).selectOption("inactive");
+  await dialog
+    .getByRole("combobox", { name: "Role", exact: true })
+    .selectOption("Head Coach");
+  await dialog
+    .getByRole("combobox", { name: "Account status", exact: true })
+    .selectOption("inactive");
   await dialog
     .getByRole("button", { name: "Save changes", exact: true })
     .click();

@@ -1,0 +1,17 @@
+[
+  {
+    "full_name": "Admin",
+    "sportsync_id": "DEMO-admin",
+    "role": "Admin"
+  },
+  {
+    "full_name": "John Ng",
+    "sportsync_id": "ID0004",
+    "role": "Head Coach"
+  },
+  {
+    "full_name": "Bryan Koo Zhuang Yuan",
+    "sportsync_id": "I0102815",
+    "role": "Assistant Coach"
+  }
+]

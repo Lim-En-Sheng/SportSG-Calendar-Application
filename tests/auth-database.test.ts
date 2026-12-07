@@ -1,4 +1,4 @@
-﻿import { test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -168,6 +168,42 @@ test("auth migration preserves records and enforces profile and role boundaries"
       }),
       /outside your programmes/,
     );
+    // A head coach confirms their own attendance only for their own programmes.
+    await change((s) => {
+      s.attendance["hc:p"] = {
+        marks: { "09:00-10:00": "Present" },
+        notes: "",
+        savedAt: "now",
+        headCoach: "Maya Chen",
+      };
+    });
+    await assert.rejects(
+      change((s) => {
+        s.attendance["hc:other"] = { marks: {}, notes: "", savedAt: "now" };
+      }),
+      /outside your programmes/,
+    );
+    // A lead head coach may manage every programme, including other head coaches'.
+    await db.exec("reset role");
+    await db.query(
+      "update public.coach_calendar_profiles set lead=true where id=$1",
+      [ids[1]],
+    );
+    await db.exec("set role authenticated");
+    await assert.rejects(
+      change((s) => {
+        s.attendance["hc:other"] = { marks: {}, notes: "", savedAt: "now" };
+      }),
+      /outside your programmes/,
+    );
+    await change((s) => {
+      s.assignments.push({
+        id: "lead",
+        sessionId: "other",
+        coachId: "c1",
+        slots: [{ start: "11:00", end: "12:00" }],
+      });
+    });
     await assert.rejects(
       change((s) => {
         s.drafts.a = { slots: [], explanation: "tamper", verifiedAt: "now" };

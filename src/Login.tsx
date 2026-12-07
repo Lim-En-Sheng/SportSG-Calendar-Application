@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useStore } from "./store";
 import { Button } from "./components";
-import demoAccounts from "../supabase/demo-accounts.json";
+import demoAccounts from "../supabase/login-accounts.json";
 
 export function Login() {
   const { state, signIn } = useStore();
@@ -50,7 +50,7 @@ export function Login() {
           }}
         >
           <label htmlFor="login-account">
-            {cloudEnabled ? "Full name / SportSync ID" : "Full name / Coach ID"}
+            {cloudEnabled ? "SportSync ID" : "Full name / Coach ID"}
           </label>
           {cloudEnabled ? (
             <>
@@ -62,7 +62,7 @@ export function Login() {
                 list="demo-login-accounts"
                 aria-describedby="account-help"
                 required
-                placeholder="Enter your name / SportSync ID or select a test ID"
+                placeholder="Enter your SportSync ID or select an account"
               />
               <datalist id="demo-login-accounts">
                 {demoAccounts.map((coach) => (
@@ -97,10 +97,11 @@ export function Login() {
               ))}
               <option value="admin">Admin</option>
             </select>
-              
           )}
           <p id="account-help" className="login-field-help">
-                HC: Head Coach · AC: Assistant Coach
+            {cloudEnabled
+              ? "Your SportSync ID, or the ID your administrator gave you."
+              : "HC: Head Coach · AC: Assistant Coach"}
           </p>
           <label htmlFor="login-password">Password</label>
           <input
@@ -120,7 +121,7 @@ export function Login() {
           />
           <p id="password-help" className="login-field-help">
             {cloudEnabled
-              ? "Demo accounts use SportSG. These are not SportSync account passwords."
+              ? "Accounts start with the password SportSG. This is not your SportSync password."
               : "Offline development mode."}
           </p>
           {(error || auth.error) && (
@@ -136,10 +137,9 @@ export function Login() {
           </Button>
         </form>
         <p className="login-note">
-          Demo accounts only.{" "}
           {cloudEnabled
-            ? "Data is shared with everyone using this demo."
-            : "Your data is saved in this browser."}
+            ? "Trouble signing in? Contact your administrator."
+            : "Demo accounts only. Your data is saved in this browser."}
         </p>
       </section>
     </main>

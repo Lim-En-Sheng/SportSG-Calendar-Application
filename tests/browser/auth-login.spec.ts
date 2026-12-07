@@ -25,7 +25,8 @@ test("name/ID login authenticates, restores session, ignores demo role spoofing 
       exp: Math.floor(Date.now() / 1000) + 3600,
       iat: Math.floor(Date.now() / 1000),
     }) +
-    "." + Buffer.alloc(32).toString("base64url");
+    "." +
+    Buffer.alloc(32).toString("base64url");
   let attempts = 0;
   await page.routeWebSocket("**/realtime/**", (ws) => ws.close());
   await page.route(
@@ -77,7 +78,7 @@ test("name/ID login authenticates, restores session, ignores demo role spoofing 
   await page.goto("/calendar");
   await expect(page.getByLabel("Full name / SportSync ID")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Reports", exact: true }),
+    page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }),
   ).toHaveCount(0);
   await page.getByLabel("Full name / SportSync ID").fill("DEMO-c2");
   await page.getByLabel("Password", { exact: true }).fill("wrong");
@@ -90,7 +91,7 @@ test("name/ID login authenticates, restores session, ignores demo role spoofing 
     page.getByRole("link", { name: "My sessions", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Reports", exact: true }),
+    page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }),
   ).toHaveCount(0);
   await page.reload();
   await expect(

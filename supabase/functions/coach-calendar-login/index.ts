@@ -83,18 +83,12 @@ Deno.serve(async (req) => {
           429,
         );
     }
-    let result = await service
+    // Coaches sign in with their SportSync ID only.
+    const result = await service
       .from("coach_calendar_profiles")
       .select("id,active")
       .eq("sportsync_id_normalized", identifier)
       .limit(2);
-    if (result.error) return denied();
-    if (!result.data?.length)
-      result = await service
-        .from("coach_calendar_profiles")
-        .select("id,active")
-        .eq("full_name_normalized", identifier)
-        .limit(2);
     if (result.error || result.data?.length !== 1 || !result.data[0].active)
       return denied();
     const { data: user, error: userError } =

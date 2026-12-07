@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Role, State } from "./model";
+import type { Role, Session, State } from "./model";
 type Store = {
   state: State;
   role: Role;
@@ -8,6 +8,12 @@ type Store = {
   signOut: () => void;
   coachId: string;
   userName: string;
+  /** Lead head coach: manages every programme, not only their own. */
+  lead: boolean;
+  /** Whether the signed-in Head Coach may assign and take attendance for a session. */
+  manages: (session: Session) => boolean;
+  /** Whether the signed-in Head Coach is the programme's own head coach (in charge). */
+  owns: (session: Session) => boolean;
 
   now: string;
   notice: string;

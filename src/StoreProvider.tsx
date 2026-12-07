@@ -1,5 +1,5 @@
 import { useAuth } from "./useAuth";
-import { CURRENT_HEAD_COACH } from "./headCoaches";
+import { CURRENT_HEAD_COACH, isCurrentHeadCoach } from "./headCoaches";
 import { Context } from "./store";
 import { cloudEnabled, cloudLabel } from "./dataConfig";
 import { listenShared, saveShared, cloudError } from "./cloudStore";
@@ -7,7 +7,7 @@ import { useEffect, useState, useRef } from "react";
 import type { ReactNode } from "react";
 import { removeLegacyDemo } from "./migrations";
 import { seed, sgtNow } from "./model";
-import type { Role, State } from "./model";
+import type { Role, Session, State } from "./model";
 const KEY = "coach-calendar-v1";
 function preferences(): { role: Role; coachId: string } {
   try {
@@ -115,6 +115,15 @@ function AccountStore({ children }: { children: ReactNode }) {
       : role === "Head Coach"
         ? CURRENT_HEAD_COACH
         : (state.coaches.find((c) => c.id === coachId)?.name ?? "Coach");
+  // Local demo: the single head coach is the lead.
+  const lead = cloudEnabled
+    ? role === "Head Coach" && !!auth.profile?.lead
+    : role === "Head Coach";
+  const owns = (session: Session) =>
+    role === "Head Coach" &&
+    isCurrentHeadCoach(session.headCoachName, userName);
+  const manages = (session: Session) =>
+    role === "Head Coach" && (lead || owns(session));
   function signIn(nextRole: Role, id = "c2") {
     if (cloudEnabled) return;
     if (!state.coaches.some((coach) => coach.id === id)) return;
@@ -215,6 +224,9 @@ function AccountStore({ children }: { children: ReactNode }) {
         signOut,
         coachId,
         userName,
+        lead,
+        manages,
+        owns,
         now,
         notice,
         notify,

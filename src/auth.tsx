@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { ReactNode } from "react";
 import { supabase } from "./supabase";
 import { cloudEnabled } from "./dataConfig";
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (id) {
           const { data, error } = await supabase
             .from("coach_calendar_profiles")
-            .select("id,full_name,sportsync_id,coach_id,role,active")
+            .select("*")
             .eq("id", id)
             .single();
           if (error || !data?.active)
