@@ -2,6 +2,7 @@
 test("Admin adds multiple dates, reuses names and locations, and edits from Programmes", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T00:00:00Z"));
   await page.goto("/");
   await page
     .getByRole("combobox", { name: "Full name / Coach ID" })
@@ -12,10 +13,15 @@ test("Admin adds multiple dates, reuses names and locations, and edits from Prog
   ).toHaveCount(0);
   await page.getByRole("link", { name: "Programmes", exact: true }).click();
   await page.getByRole("button", { name: "Add programme" }).click();
-  await page.getByLabel("Head coach name *", { exact: true }).fill("Maya Chen");
+  await page
+    .getByRole("combobox", { name: "Head coach *" })
+    .selectOption("Maya Chen");
   await page
     .getByLabel("Programme name *", { exact: true })
     .fill("Basketball training");
+  await page
+    .getByRole("combobox", { name: "Programme type *" })
+    .selectOption({ label: "Academy Admin Hours" });
   await page.getByLabel("Location *", { exact: true }).fill("Bishan Stadium");
   await page.getByLabel("Date *", { exact: true }).fill("2026-12-05");
   await page.getByRole("button", { name: "Add another date" }).click();
@@ -25,7 +31,7 @@ test("Admin adds multiple dates, reuses names and locations, and edits from Prog
   await page.getByLabel("Date 2 *", { exact: true }).fill("2026-12-12");
   await page.getByRole("button", { name: "Create programme" }).click();
   await expect(
-    page.getByRole("cell", { name: "Basketball training", exact: true }),
+    page.getByRole("cell", { name: /^Basketball training/ }),
   ).toHaveCount(2);
   const row = page.getByRole("row").filter({ hasText: "5 Dec 2026" });
   await row.getByRole("button", { name: "Edit", exact: true }).click();

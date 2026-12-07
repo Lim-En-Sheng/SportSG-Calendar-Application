@@ -52,7 +52,7 @@ async function setup(page: Page, missing = true, total = 7) {
   await page.goto("/");
   await page.getByLabel("Full name / Coach ID").selectOption("admin");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }).click();
 }
 test("missing sources, one table, filtering and draft export", async ({
   page,
@@ -120,9 +120,7 @@ test("missing sources, one table, filtering and draft export", async ({
       .trim()
       .split(/\r?\n/),
   ).toHaveLength(8);
-  await page
-    .getByRole("button", { name: "Approval", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   await expect(
     page.getByText(
       "Cannot approve yet: 3 missing records and 2 timeslot differences.",
@@ -164,9 +162,7 @@ test("resolve next, approve all and invalidate approval after source revision", 
   await dialog
     .getByRole("button", { name: "Save resolution", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Approval", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   await page
     .getByRole("button", { name: "Approve final attendance", exact: true })
     .click();
@@ -246,9 +242,7 @@ test("future sessions are deployment-only and zero hours are distinct from missi
     }),
   ).toBeVisible();
   await expect(page.getByRole("row")).toHaveCount(2);
-  await page
-    .getByRole("button", { name: "Approval", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   await page
     .getByRole("button", { name: "Approve final attendance", exact: true })
     .click();
@@ -256,11 +250,11 @@ test("future sessions are deployment-only and zero hours are distinct from missi
     "1 completed coach-session records and 0 accepted hours",
   );
   await page.getByRole("button", { name: "Approve all 1 records" }).click();
-  await page
-    .getByRole("button", { name: "Approval", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   await expect(page.getByRole("row")).toHaveCount(3);
-  await expect(page.locator(".report-status").filter({hasText:"Upcoming"})).toBeVisible();
+  await expect(
+    page.locator(".report-status").filter({ hasText: "Upcoming" }),
+  ).toBeVisible();
   await page.getByText("Export draft sheet", { exact: true }).click();
   const workbook = page.waitForEvent("download");
   await page
@@ -281,9 +275,7 @@ test("last-minute deployment shows actual slots and keeps reason separate", asyn
     localStorage.setItem("coach-calendar-v1", JSON.stringify(s));
   });
   await page.reload();
-  await page
-    .getByRole("button", { name: "Approval", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "Programme 0" });
   await expect(row).toContainText("09:00–10:00, 10:15–11:15");
   await expect(row).not.toContainText("Replacement for an unavailable coach");
@@ -325,9 +317,7 @@ test("combined sheet highlights different slots even when total hours match", as
   await page
     .getByRole("button", { name: "Save resolution", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Approval", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   await expect(page.locator(".report-tabs button")).toHaveCount(2);
   const row = page.getByRole("row").filter({ hasText: "Programme 0" });
   await expect(row).toContainText("09:00–10:00");

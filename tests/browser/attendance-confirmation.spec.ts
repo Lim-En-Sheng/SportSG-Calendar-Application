@@ -35,7 +35,10 @@ test("HC tabs and AC attendance confirmation only requests a reason after mismat
       localStorage.setItem("coach-calendar-v1", JSON.stringify(state));
   }, state);
   async function login(id: string) {
-    if(page.url() !== "about:blank") await page.evaluate(()=>sessionStorage.removeItem("coach-calendar-signed-in"));
+    if (page.url() !== "about:blank")
+      await page.evaluate(() =>
+        sessionStorage.removeItem("coach-calendar-signed-in"),
+      );
     await page.goto("/");
     await page
       .getByRole("combobox", { name: "Full name / Coach ID" })
@@ -60,19 +63,25 @@ test("HC tabs and AC attendance confirmation only requests a reason after mismat
   await page.getByRole("button", { name: "Review hours", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("textarea")).toHaveCount(0);
-  await expect(dialog.getByLabel("Start time", { exact: true })).toHaveCount(1);
-  await expect(dialog.getByLabel("End time", { exact: true })).toHaveValue(
-    "10:00",
-  );
-  await dialog.getByRole("checkbox").check();
+  // One tick box per paid hour; the 10:00-10:15 break is not offered.
+  const firstHour = dialog.getByRole("checkbox", { name: "09:00–10:00 · 1 h" });
+  const secondHour = dialog.getByRole("checkbox", {
+    name: "10:15–11:15 · 1 h",
+  });
+  await expect(firstHour).toBeChecked();
+  await expect(secondHour).not.toBeChecked();
+  const confirm = dialog.getByRole("checkbox", {
+    name: "I confirm these are the hours I actually worked.",
+  });
+  await confirm.check();
   await dialog
     .getByRole("button", { name: "Verify these hours", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "Review hours", exact: true }).click();
-  await dialog.getByLabel("End time", { exact: true }).fill("09:30");
+  await firstHour.uncheck();
   await expect(dialog.locator("textarea")).toHaveCount(0);
-  await dialog.getByRole("checkbox").check();
+  await confirm.check();
   await dialog
     .getByRole("button", { name: "Verify these hours", exact: true })
     .click();
@@ -92,7 +101,7 @@ test("HC tabs and AC attendance confirmation only requests a reason after mismat
   expect(draft.explanation).toBe("");
   await dialog
     .getByLabel("Reason for different attended timeslots (required)")
-    .fill("I left at 09:30.");
+    .fill("I did not attend.");
   await dialog
     .getByRole("button", { name: "Submit reason and verify", exact: true })
     .click();
@@ -100,6 +109,6 @@ test("HC tabs and AC attendance confirmation only requests a reason after mismat
   draft = await page.evaluate(
     () => JSON.parse(localStorage.getItem("coach-calendar-v1")!).drafts.a,
   );
-  expect(draft.slots).toEqual([{ start: "09:00", end: "09:30" }]);
-  expect(draft.explanation).toBe("I left at 09:30.");
+  expect(draft.slots).toEqual([]);
+  expect(draft.explanation).toBe("I did not attend.");
 });

@@ -44,16 +44,17 @@ for (const replacement of [true, false])
     await page.getByLabel("Full name / Coach ID").selectOption("c2");
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     await page.goto("/calendar?date=2026-12-08");
+    // Unassigned programmes show no status for an Assistant Coach.
     await expect(
-      page
-        .locator(".daily-panel")
-        .getByLabel("Session status: Available to apply", { exact: true }),
-    ).toBeVisible();
+      page.locator(".daily-panel").locator(".session-status"),
+    ).toHaveCount(0);
     await expect(
       page.locator(".daily-panel").getByText("Cancelled", { exact: true }),
     ).toHaveCount(0);
     await page.goto("/sessions");
-    await page.getByRole("button", {name: "Cancelled sessions", exact: true}).click();
+    await page
+      .getByRole("button", { name: "Cancelled sessions", exact: true })
+      .click();
     await expect(
       page.getByText(/Reason: Unassigned to the session/),
     ).toHaveCount(replacement ? 0 : 1);

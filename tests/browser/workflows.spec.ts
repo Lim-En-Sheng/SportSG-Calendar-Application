@@ -64,8 +64,12 @@ test("Figma calendar layout, editable assignments and month navigation", async (
     .getByRole("checkbox", { name: /Aisyah Rahman/ })
     .first()
     .check();
-  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review assignment changes", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm and save assignments", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Assigned coaches 4/10" }),
   ).toBeVisible();
@@ -160,15 +164,19 @@ test("assistant verifies, Admin resolves, final sheet verifies, CSV and Excel ex
   await page
     .getByRole("button", { name: "Verify these hours", exact: true })
     .click();
-  await page.getByLabel("Reason for different attended timeslots (required)").fill("I stayed until noon to cover the final hour.");
-  await page.getByRole("button", {name:"Submit reason and verify",exact:true}).click();
+  await page
+    .getByLabel("Reason for different attended timeslots (required)")
+    .fill("I stayed until noon to cover the final hour.");
+  await page
+    .getByRole("button", { name: "Submit reason and verify", exact: true })
+    .click();
   await page.getByRole("button", { name: "Send revised timesheet" }).click();
   await expect(
     page.getByText("Timesheet v2 sent", { exact: true }),
   ).toBeVisible();
   await page.screenshot({ path: "test-results/timesheet.png", fullPage: true });
   await role(page, "Admin");
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }).click();
   await page.getByRole("button", { name: "Review 1 differences" }).click();
   await page
     .getByRole("row")
@@ -238,7 +246,7 @@ test("Admin creates a programme and report filters have empty states", async ({
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }).click();
   await page
     .getByRole("button", { name: "View full sheet", exact: true })
     .first()
@@ -351,7 +359,7 @@ test("1000-row report paginates and exports every filtered row", async ({
     .getByRole("button", { name: "Saturday, 19 September 2026", exact: true })
     .click();
   await role(page, "Admin");
-  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }).click();
   await page
     .getByRole("button", { name: "View full sheet", exact: true })
     .first()

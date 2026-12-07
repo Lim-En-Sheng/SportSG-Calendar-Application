@@ -74,7 +74,7 @@ Coach Calendar supports three roles, each with a distinct part in planning and v
 ### 🕒 Assistant Coach timesheets
 
 - Review actual worked slots after a session has ended.
-- Add multiple worked slots, including breaks between them.
+- Tick each paid hour worked. Sessions run in 1-hour blocks with an unpaid 15-minute break between them (for example 09:15–10:15, 10:30–11:30, 11:45–12:45), so breaks are never counted.
 - Verify zero worked hours when the coach did not attend.
 - Explain differences from Head Coach attendance.
 - Submit a monthly timesheet once the completed sessions have been verified.
@@ -100,7 +100,7 @@ Admins add and edit programmes directly from **Programmes**; there is no separat
 | :-------------------------------------- | :----------------------- |
 | Name and location                       | Session date             |
 | Participant capacity                    | Start and end time       |
-| Beginner, Intermediate, or Expert level | Number of coaches needed |
+| Beginner, Intermediate, or Advanced level | Number of coaches needed |
 
 Programme names and locations accept free text and offer dropdown suggestions from existing programme records, including past sessions. Use **Add another date** to create multiple sessions with the same details and times; duplicate dates are rejected.
 

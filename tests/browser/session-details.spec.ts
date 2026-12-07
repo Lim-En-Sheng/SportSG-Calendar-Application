@@ -73,10 +73,16 @@ for (const account of ["head", "admin", "c2", "c5", "c1"]) {
     await expect(dialog).not.toContainText("Aisyah Rahman");
     if (account === "c1") {
       await expect(dialog).toContainText("Reason: Unassigned to the session");
-      await expect(dialog.getByRole("heading",{name:"Current team",exact:true})).toBeVisible();
+      await expect(
+        dialog.getByRole("heading", { name: "Current team", exact: true }),
+      ).toBeVisible();
     } else {
-      await expect(dialog).not.toContainText("Reason: Unassigned to the session");
-      await expect(dialog.getByRole("heading",{name:"Current team",exact:true})).toHaveCount(0);
+      await expect(dialog).not.toContainText(
+        "Reason: Unassigned to the session",
+      );
+      await expect(
+        dialog.getByRole("heading", { name: "Current team", exact: true }),
+      ).toHaveCount(0);
     }
     const timeline = dialog.getByRole("region", {
       name: "Team session timeline",

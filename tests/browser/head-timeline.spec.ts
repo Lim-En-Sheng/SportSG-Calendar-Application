@@ -5,7 +5,7 @@ test("head coach programmes and availability timeline", async ({ page }) => {
   const state = seed();
   const programme = {
     id: "p",
-    title: "Morning coaching",
+    title: "Seasonal morning coaching",
     date: "2026-12-01",
     start: "09:00",
     end: "11:15",
@@ -48,8 +48,18 @@ test("head coach programmes and availability timeline", async ({ page }) => {
       slots: [{ start: "09:00", end: "10:00" }],
     },
   ];
-  state.sessions.push({...programme, id: "later", title: "Next month session", date: "2027-01-04"});
-  state.assignments.push({id: "later-assignment", sessionId: "later", coachId: "c2", slots: [{start:"09:00",end:"10:00"}]});
+  state.sessions.push({
+    ...programme,
+    id: "later",
+    title: "Next month session",
+    date: "2027-01-04",
+  });
+  state.assignments.push({
+    id: "later-assignment",
+    sessionId: "later",
+    coachId: "c2",
+    slots: [{ start: "09:00", end: "10:00" }],
+  });
   await page.addInitScript(
     (state) => localStorage.setItem("coach-calendar-v1", JSON.stringify(state)),
     state,
@@ -60,7 +70,7 @@ test("head coach programmes and availability timeline", async ({ page }) => {
     .selectOption("head");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   const timeline = page.getByRole("region", {
-    name: "Morning coaching timeline",
+    name: "Seasonal morning coaching timeline",
   });
   await expect(timeline.getByText("15-minute break")).toBeVisible();
   await expect(timeline.locator(".timeline-assigned")).toContainText(
@@ -108,15 +118,23 @@ test("head coach programmes and availability timeline", async ({ page }) => {
     .selectOption("admin");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(timeline).toBeVisible();
-  await expect(page.getByRole("link", {name:"View reports",exact:true})).toBeVisible();
-  await expect(page.getByRole("button", {name:"Update assignments",exact:true})).toHaveCount(0);
-  await expect(picker.locator("option").first()).toContainText("09:00\u201311:15");
+  await expect(
+    page.getByRole("link", { name: "View reports", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Update assignments", exact: true }),
+  ).toHaveCount(0);
+  await expect(picker.locator("option").first()).toContainText(
+    "09:00\u201311:15",
+  );
   await page.getByRole("link", { name: "Programmes", exact: true }).click();
   await page
     .getByRole("button", { name: "Add programme", exact: true })
     .click();
   await expect(
-    page.locator('#head-coach-names option[value="Maya Chen"]'),
+    page
+      .getByRole("combobox", { name: "Head coach *" })
+      .locator('option[value="Maya Chen"]'),
   ).toHaveCount(1);
   await page.evaluate(() =>
     sessionStorage.removeItem("coach-calendar-signed-in"),
@@ -141,14 +159,19 @@ test("head coach programmes and availability timeline", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "No assistants yet timeline" }),
   ).toBeVisible();
-  const previous = page.getByRole("button", {name:"Previous availability or assigned date"});
-  const next = page.getByRole("button", {name:"Next availability or assigned date"});
+  const previous = page.getByRole("button", {
+    name: "Previous availability or assigned date",
+  });
+  const next = page.getByRole("button", {
+    name: "Next availability or assigned date",
+  });
   await expect(previous).toBeDisabled();
   await next.click();
-  await expect(page.getByRole("region", {name:"Next month session timeline"})).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Next month session timeline" }),
+  ).toBeVisible();
   await expect(next).toBeDisabled();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await previous.click();
   await expect(timeline).toBeVisible();
-
 });

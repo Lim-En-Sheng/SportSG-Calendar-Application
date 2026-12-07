@@ -45,7 +45,9 @@ for (const decision of ["Approve", "Reject"])
       await page
         .getByRole("checkbox", { name: "12:15–12:30", exact: true })
         .uncheck();
-      await page.getByLabel("Reason", { exact: true }).fill("Need to leave early");
+      await page
+        .getByLabel("Reason", { exact: true })
+        .fill("Need to leave early");
       await page.getByRole("button", { name: "Submit request" }).click();
       await page.goto("/calendar");
       const day = page.getByRole("button", {
@@ -75,7 +77,10 @@ for (const decision of ["Approve", "Reject"])
       await expect(page.getByRole("dialog")).toContainText("11:00–12:00");
       await page.getByRole("button", { name: decision, exact: true }).click();
       await login("c2");
-      await expect(day.locator("strong")).toHaveCSS("background-color", "rgb(220, 252, 231)");
+      await expect(day.locator("strong")).toHaveCSS(
+        "background-color",
+        "rgb(220, 252, 231)",
+      );
       await expect(
         page
           .locator(".daily-panel")
@@ -85,5 +90,8 @@ for (const decision of ["Approve", "Reject"])
         page.locator(".daily-panel").getByRole("link", { name: /Girls Only/ }),
       ).toBeVisible();
       await page.reload();
-      await expect(day.locator("strong")).toHaveCSS("background-color", "rgb(220, 252, 231)");
+      await expect(day.locator("strong")).toHaveCSS(
+        "background-color",
+        "rgb(220, 252, 231)",
+      );
     });

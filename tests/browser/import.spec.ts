@@ -18,14 +18,12 @@ test("Excel import accepts serial dates and times, and template excludes example
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download Excel template" }).click();
   const template = await download;
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: template.suggestedFilename(),
-      mimeType:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      buffer: readFileSync((await template.path())!),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: template.suggestedFilename(),
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: readFileSync((await template.path())!),
+  });
   await expect(page.getByRole("alert")).toContainText("No programmes found");
   const blob = await writeExcel([
     [
@@ -59,14 +57,12 @@ test("Excel import accepts serial dates and times, and template excludes example
       "Intermediate",
     ].map((value) => ({ value })),
   ]).toBlob();
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "programmes.xlsx",
-      mimeType:
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      buffer: Buffer.from(await blob.arrayBuffer()),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "programmes.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(await blob.arrayBuffer()),
+  });
   await expect(
     page.getByRole("cell", { name: "09:00 - 12:30", exact: true }),
   ).toBeVisible();

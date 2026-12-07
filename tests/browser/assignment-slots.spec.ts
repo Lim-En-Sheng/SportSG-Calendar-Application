@@ -54,8 +54,12 @@ test("HC assigns different coaches per slot and unassigns without removing other
     path: "test-results/timeslot-assignment.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review assignment changes", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm and save assignments", exact: true })
+    .click();
   const assignments = await page.evaluate(
     () => JSON.parse(localStorage.getItem("coach-calendar-v1")!).assignments,
   );
@@ -74,8 +78,12 @@ test("HC assigns different coaches per slot and unassigns without removing other
   await page
     .getByRole("checkbox", { name: "Ryan Coo, 10:15–11:15", exact: true })
     .uncheck();
-  await page.getByRole("button", { name: "Review assignment changes", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm and save assignments", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Review assignment changes", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm and save assignments", exact: true })
+    .click();
   const updated = await page.evaluate(
     () => JSON.parse(localStorage.getItem("coach-calendar-v1")!).assignments,
   );
