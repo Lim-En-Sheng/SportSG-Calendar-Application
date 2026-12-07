@@ -84,7 +84,8 @@ small {
   outline: 3px solid #2563eb;
   outline-offset: 3px;
 }
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   accent-color: var(--red);
   width: 18px;
   height: 18px;

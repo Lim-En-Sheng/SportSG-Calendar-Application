@@ -1,4 +1,11 @@
-﻿import type { Session } from "./model";
+﻿import type { Session, State } from "./model";
+import {
+  PROGRAMME_TYPES,
+  blockRuleText,
+  programmeType,
+  sessionRule,
+  toCsv,
+} from "./model";
 export type ImportRow = Omit<Session, "id">;
 export type ImportResult = {
   validRows: ImportRow[];
@@ -7,6 +14,7 @@ export type ImportResult = {
 export const headers = [
   "Programme name",
   "Date",
+  "Programme type",
   "Start time",
   "End time",
   "Location",
@@ -15,9 +23,51 @@ export const headers = [
   "Level",
   "Head coach name",
 ];
+/** Example rows shown in the import window, the sample CSV and the template's Examples sheet. */
+export const sampleRows: (string | number)[][] = [
+  [
+    "Academy Coaching - Seasonal Programme (Group A)",
+    "2027-01-05",
+    "Academy Coaching - Seasonal Programme",
+    "16:15",
+    "19:45",
+    "Heartbeat@Bedok Sport Hall",
+    20,
+    4,
+    "Beginner",
+    "John Ng",
+  ],
+  [
+    "Academy Coaching - Seasonal Programme (Group A)",
+    "2027-01-12",
+    "Academy Coaching - Seasonal Programme",
+    "16:15",
+    "19:45",
+    "Heartbeat@Bedok Sport Hall",
+    20,
+    4,
+    "Beginner",
+    "John Ng",
+  ],
+  [
+    "Academy Coaching - Girls Only Seasonal Programme",
+    "2027-01-09",
+    "Academy Coaching - Girls Only Seasonal Programme",
+    "13:00",
+    "15:15",
+    "Heartbeat@Bedok Sport Hall",
+    20,
+    2,
+    "Beginner",
+    "John Ng",
+  ],
+];
+/** A ready-to-edit CSV: the header row and the sample rows. */
+export const sampleCsv = () => toCsv([headers, ...sampleRows]);
 const keys = [
   "title",
   "date",
+  "type",
   "start",
   "end",
   "venue",
@@ -26,6 +76,7 @@ const keys = [
   "level",
   "headCoachName",
 ];
+const typeNames = PROGRAMME_TYPES.map((t) => t.label).join("; ");
 const normalise = (v: unknown) =>
   String(v ?? "")
     .replace(/^\uFEFF/, "")
@@ -93,7 +144,10 @@ function cell(value: unknown, key: string): string {
   }
   return text;
 }
-export function parseProgrammeRows(rows: unknown[][]): ImportResult {
+export function parseProgrammeRows(
+  rows: unknown[][],
+  state?: Pick<State, "programmeTypes">,
+): ImportResult {
   const result: ImportResult = { validRows: [], errors: [] };
   const first = rows.findIndex((row) =>
     row.some((v) => String(v ?? "").trim()),
@@ -112,7 +166,8 @@ export function parseProgrammeRows(rows: unknown[][]): ImportResult {
     ),
   );
   const missing = headers.filter(
-    (_, i) => indices[i] < 0 && keys[i] !== "headCoachName",
+    (_, i) =>
+      indices[i] < 0 && keys[i] !== "headCoachName" && keys[i] !== "type",
   );
   if (missing.length)
     return {
@@ -128,17 +183,31 @@ export function parseProgrammeRows(rows: unknown[][]): ImportResult {
   for (let i = first + 1; i < rows.length; i++) {
     if (!rows[i].some((v) => String(v ?? "").trim())) continue;
     const data = Object.fromEntries(
-      keys.map((key, j) => [key, cell(rows[i][indices[j]], key)]),
+      keys.map((key, j) => [
+        key,
+        indices[j] < 0 ? "" : cell(rows[i][indices[j]], key),
+      ]),
     );
+    // Type from its column (label or short name), else from the programme name.
+    const type = data.type
+      ? programmeType(data.type, state)
+      : programmeType(data.title, state);
     const { title, date, start, end, venue } = data;
     const capacity = Number(data.capacity),
       needed = Number(data.needed);
+    // "Expert" is the old name for Advanced; older files still import.
+    const typed =
+      data.level.toLowerCase() === "expert" ? "advanced" : data.level;
     const level =
-      ["Beginner", "Intermediate", "Expert"].find(
-        (v) => v.toLowerCase() === data.level.toLowerCase(),
+      ["Beginner", "Intermediate", "Advanced"].find(
+        (v) => v.toLowerCase() === typed.toLowerCase(),
       ) ?? "";
     let error = "";
     if (!title) error = "Programme name is required.";
+    else if (!type)
+      error = data.type
+        ? `Programme type must be an Activity Name: ${typeNames}.`
+        : "Add a Programme type (Activity Name); the programme name doesn't say which.";
     else if (
       !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       !Number.isFinite(Date.parse(date)) ||
@@ -158,8 +227,9 @@ export function parseProgrammeRows(rows: unknown[][]): ImportResult {
       error = "Participant capacity must be a positive whole number.";
     else if (!Number.isSafeInteger(needed) || needed < 1)
       error = "Coaches needed must be a positive whole number.";
-    else if (!level) error = "Level must be Beginner, Intermediate or Expert.";
-    else if (indices[8] >= 0 && !data.headCoachName)
+    else if (!level)
+      error = "Level must be Beginner, Intermediate or Advanced.";
+    else if (indices[keys.indexOf("headCoachName")] >= 0 && !data.headCoachName)
       error = "Head coach name is required.";
     const row = {
       title,
@@ -171,6 +241,8 @@ export function parseProgrammeRows(rows: unknown[][]): ImportResult {
       needed,
       level,
       headCoachName: data.headCoachName || undefined,
+      type,
+      ...sessionRule(type, state),
     };
     const signature = JSON.stringify(row);
     if (!error && seen.has(signature))
@@ -188,11 +260,14 @@ export function parseProgrammeRows(rows: unknown[][]): ImportResult {
     });
   return result;
 }
-export async function readProgrammeFile(file: File): Promise<ImportResult> {
+export async function readProgrammeFile(
+  file: File,
+  state?: Pick<State, "programmeTypes">,
+): Promise<ImportResult> {
   if (file.size > 10 * 1024 * 1024)
     throw new Error("Please use a file smaller than 10 MB.");
   if (/\.csv$/i.test(file.name))
-    return parseProgrammeRows(csvRows(await file.text()));
+    return parseProgrammeRows(csvRows(await file.text()), state);
   if (!/\.xlsx$/i.test(file.name))
     throw new Error(
       "Choose an Excel (.xlsx) or CSV (.csv) file. Save older .xls files as .xlsx first.",
@@ -208,7 +283,7 @@ export async function readProgrammeFile(file: File): Promise<ImportResult> {
   }
   const sheet =
     sheets.find((s) => s.sheet.toLowerCase() === "programmes") ?? sheets[0];
-  return parseProgrammeRows(sheet?.data ?? []);
+  return parseProgrammeRows(sheet?.data ?? [], state);
 }
 export async function templateBlob(): Promise<Blob> {
   const { default: writeExcel } = await import("write-excel-file/universal");
@@ -218,14 +293,14 @@ export async function templateBlob(): Promise<Blob> {
     backgroundColor: "#163c32",
     textColor: "#ffffff",
   }));
-  const columns = [36, 18, 16, 16, 30, 24, 20, 20, 28].map((width) => ({
+  const columns = [36, 18, 26, 16, 16, 30, 24, 20, 20, 28].map((width) => ({
     width,
   }));
   const instructions = [
     ["Programme import template", "How to use"],
     [
       "1. Enter your programmes",
-      "Use the Programmes sheet. Keep row 1 headers and start entering data at row 2. All nine columns are required. Head coach name identifies the coach leading that programme.",
+      "Use the Programmes sheet. Keep row 1 headers and start entering data at row 2. All columns are required except Programme type, which is taken from the name when blank. Head coach name identifies the coach leading that programme.",
     ],
     [
       "2. One row per date",
@@ -239,7 +314,11 @@ export async function templateBlob(): Promise<Blob> {
       "4. Numbers",
       "Participant capacity is the maximum number of participants. Coaches needed is the number of coaches required. Both must be positive whole numbers.",
     ],
-    ["5. Level", "Use Beginner, Intermediate or Expert."],
+    ["5. Level", "Use Beginner, Intermediate or Advanced."],
+    [
+      "Programme type",
+      `Use the Activity Name. It sets the coaching blocks: ${PROGRAMME_TYPES.map((t) => `${t.label}: ${blockRuleText(t.type)}`).join(". ")}. If left blank, the type is taken from the programme name.`,
+    ],
     [
       "6. Examples",
       "See the Examples sheet for guidance. Examples and Instructions are not imported. The Programmes sheet is intentionally empty.",
@@ -280,29 +359,7 @@ export async function templateBlob(): Promise<Blob> {
       sheet: "Examples",
       data: [
         header,
-        ...[
-          [
-            "Academy Coaching - Beginner",
-            "2027-01-15",
-            "09:00",
-            "12:30",
-            "Bishan Stadium",
-            20,
-            2,
-            "Beginner",
-            "Maya Chen",
-          ],
-          [
-            "Academy Coaching - Beginner",
-            "2027-01-22",
-            "09:00",
-            "12:30",
-            "Bishan Stadium",
-            20,
-            2,
-            "Beginner",
-          ],
-        ].map((row) => row.map((value) => ({ value }))),
+        ...sampleRows.map((row) => row.map((value) => ({ value }))),
       ],
       columns,
       stickyRowsCount: 1,

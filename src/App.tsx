@@ -18,8 +18,8 @@ import {
 import type { ReactNode } from "react";
 import { Calendar, Sessions } from "./Calendar";
 import { Attendance } from "./Attendance";
-import { Timesheet } from "./Timesheet";
 import { Reports } from "./Reports";
+import { ProgrammeTypeStyles } from "./ProgrammeTypes";
 import { Coaches, Programmes } from "./Programmes";
 import { Button, Modal } from "./components";
 import { useStore } from "./store";
@@ -33,6 +33,14 @@ function Guard({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { role } = useStore();
   return roles.includes(role) ? children : <Navigate to="/calendar" replace />;
 }
+/** The timesheet lives on the Attendance page; keep old /timesheet links working. */
+function TimesheetRedirect() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  // The timesheet is now the Attendance page's To confirm tab and monthly total.
+  params.set("tab", "To confirm");
+  return <Navigate to={`/sessions?${params}`} replace />;
+}
 function Shell() {
   const auth = useAuth();
   const {
@@ -42,7 +50,7 @@ function Shell() {
     signOut,
     coachId,
     userName,
-
+    owns,
     now,
     notice,
     notify,
@@ -51,13 +59,21 @@ function Shell() {
   const navigate = useNavigate(),
     [profile, setProfile] = useState(false);
   const name = userName;
-  const attentionCount = attentionTasks(
-    state,
-    role,
-    coachId,
-    now,
-    userName,
-  ).length;
+  const tasks = attentionTasks(state, role, coachId, now, owns);
+  const attentionCount = tasks.length;
+  const badge = (kind?: "assign" | "attendance") => {
+    const count = tasks.filter((t) => !kind || t.kind === kind).length;
+    return (
+      count > 0 && (
+        <span
+          className="attention-badge"
+          title={`${count} sessions require attention`}
+        >
+          {count}
+        </span>
+      )
+    );
+  };
   const initials = name
     .split(" ")
     .map((n) => n[0])
@@ -79,27 +95,37 @@ function Shell() {
         </NavLink>
         <nav aria-label="Primary navigation">
           <NavLink to="/calendar">Calendar</NavLink>
+          {/* Head Coaches: staffing to-dos under Assign coaches, attendance to-dos under Attendance. */}
+          <NavLink
+            to="/programmes"
+            aria-label={
+              role === "Head Coach"
+                ? "Assign coaches"
+                : role === "Assistant Coach"
+                  ? "Programmes & Availability"
+                  : "Programmes"
+            }
+          >
+            {role === "Head Coach"
+              ? "Assign coaches"
+              : role === "Assistant Coach"
+                ? "Programmes & Availability"
+                : "Programmes"}
+            {role === "Head Coach" && badge("assign")}
+          </NavLink>
           {role !== "Admin" && (
-            <NavLink to="/sessions" aria-label="My sessions">
-              My sessions
-              {attentionCount > 0 && (
-                <span
-                  className="attention-badge"
-                  title={`${attentionCount} sessions require attention`}
-                >
-                  {attentionCount}
-                </span>
-              )}
+            <NavLink to="/sessions" aria-label="Attendance">
+              Attendance
+              {badge("attendance")}
             </NavLink>
           )}
-          <NavLink to="/programmes">Programmes</NavLink>
           {role !== "Assistant Coach" && (
             <NavLink to="/coaches">Coaches</NavLink>
           )}
           {role === "Admin" && (
             <>
-              <NavLink to="/reports" aria-label="Reports">
-                Reports
+              <NavLink to="/reports" aria-label="Attendance/Timesheet Reports">
+                Attendance/Timesheet Reports
                 {attentionCount > 0 && (
                   <span
                     className="attention-badge"
@@ -121,6 +147,7 @@ function Shell() {
           {initials}
         </button>
       </header>
+      <ProgrammeTypeStyles />
       <main className="page">
         <Routes>
           <Route
@@ -146,8 +173,8 @@ function Shell() {
           <Route
             path="/timesheet"
             element={
-              <Guard roles={["Assistant Coach"]}>
-                <Timesheet key={coachId} />
+              <Guard roles={["Assistant Coach", "Head Coach"]}>
+                <TimesheetRedirect />
               </Guard>
             }
           />

@@ -1,16 +1,24 @@
 import { useUnsavedChanges } from "./unsavedChanges";
 import { Fragment, useState } from "react";
 import {
+  applyCoach,
+  coachRange,
+  maxCoaches,
   blocks,
   assignmentBlocks,
   slotText,
   hasCrossProgrammeOverlap,
   hours,
   sameSlots,
+  isAvailable,
+  reportsTo,
+  headCoachesText,
 } from "./model";
-import type { Session, Slot } from "./model";
+import type { Coach, Session, Slot } from "./model";
+import { format, parseISO } from "date-fns";
 import { useStore } from "./store";
 import { Button } from "./components";
+import { AssignWarning } from "./AssignWarning";
 const same = (a: Slot, b: Slot) => a.start === b.start && a.end === b.end;
 const overlaps = (a: Slot, b: Slot) => a.start < b.end && b.start < a.end;
 export function AssignmentEditor({
@@ -21,6 +29,14 @@ export function AssignmentEditor({
   onClose: () => void;
 }) {
   const { state, commit } = useStore();
+  // Coaches whose hour-by-hour choices are open (for leaving early / starting late).
+  const [hoursOpen, setHoursOpen] = useState<string[]>([]);
+  // A coach waiting for the head coach to confirm the warning.
+  const [pending, setPending] = useState<{
+    coach: Coach;
+    slots: Slot[];
+    reasons: string[];
+  } | null>(null);
   const assigned = state.assignments.filter(
     (a) => !a.cancelled && a.sessionId === session.id,
   );
@@ -70,84 +86,267 @@ export function AssignmentEditor({
     Object.values(choices).filter((selected) =>
       selected.some((b) => overlaps(b, slot)),
     ).length;
-  const tooMany = slots.some((slot) => count(slot) > session.needed);
+  const tooMany = slots.some((slot) => count(slot) > maxCoaches(session));
+  const canSave = changes.length > 0;
   const unsaved = useUnsavedChanges(changes.length > 0);
   return (
     <div className="stack" ref={unsaved.ref}>
       <h3>
-        {reviewing ? "Review assignment changes" : "Assign coaches by timeslot"}
+        {reviewing
+          ? "Review assignment changes"
+          : `Coaches on ${format(parseISO(session.date), "EEE d MMM")}`}
       </h3>
       {!reviewing && (
         <p className="small muted">
-          Choose available coaches for each timeslot. Untick a coach to remove
-          that slot. Review your changes before confirming the save.
+          Changes here apply to this day only. To set the coaches for every
+          week, use Season roster on the Assign coaches page.
         </p>
       )}
       {!reviewing &&
-        slots.map((slot) => {
-          const candidates = state.coaches.filter(
-            (c) =>
-              assigned.some(
-                (a) =>
-                  a.coachId === c.id &&
-                  assignmentBlocks(a, session).some((b) => same(b, slot)),
-              ) ||
-              (state.availability[c.id]?.includes(session.date) &&
-                (state.availabilitySlots?.[c.id]?.[session.id] ?? []).includes(
-                  slot.start,
-                )),
-          );
+        (() => {
+          const fullSession = blocks(session);
+          // Everyone can be assigned; coaches who haven't said they are
+          // available sit in a collapsed group and need a confirmation.
+          const listed = (c: Coach) =>
+            assigned.some((a) => a.coachId === c.id) ||
+            (choices[c.id] ?? []).length > 0 ||
+            isAvailable(state, c.id, session);
+          const candidates = state.coaches
+            .filter(listed)
+            .sort(
+              (a, b) =>
+                Number(!(choices[a.id] ?? []).length) -
+                  Number(!(choices[b.id] ?? []).length) ||
+                a.name.localeCompare(b.name),
+            );
+          const counts = fullSession.map((b) => count(b));
+          const filled = Math.min(...counts);
+          // The head coach's own pool first; everyone else in a collapsed group.
+          const grouping = state.coaches.some((c) => c.headCoaches?.length);
+          const isHome = (c: Coach) => reportsTo(c, session.headCoachName);
+          const home = grouping ? candidates.filter(isHome) : candidates;
+          const others = grouping ? candidates.filter((c) => !isHome(c)) : [];
+          const unavailable = state.coaches
+            .filter((c) => !listed(c))
+            .sort(
+              (a, b) =>
+                Number(!isHome(a)) - Number(!isHome(b)) ||
+                a.name.localeCompare(b.name),
+            );
           return (
-            <fieldset className="card stack" key={slot.start + "-" + slot.end}>
+            <fieldset className="card stack" aria-label="Coaches">
               <legend>
-                {slot.start}–{slot.end} · {count(slot)}/{session.needed} coaches
+                Coaches ·{" "}
+                {counts.every((n) => n === filled)
+                  ? `${filled} assigned · needs ${coachRange(session)}`
+                  : fullSession
+                      .map(
+                        (b, i) =>
+                          `${b.start} ${counts[i]}/${coachRange(session)}`,
+                      )
+                      .join(" · ")}
               </legend>
               {!candidates.length && (
                 <p className="small muted">
-                  No coaches have submitted availability for this timeslot.
+                  No coaches have said they are available for this day. You can
+                  still assign someone from the list below.
                 </p>
               )}
-              {candidates.map((c) => {
-                const checked = (choices[c.id] ?? []).some((b) =>
-                  same(b, slot),
-                );
-                const existing = assigned.some(
-                  (a) =>
-                    a.coachId === c.id &&
-                    assignmentBlocks(a, session).some((b) => same(b, slot)),
-                );
-                return (
-                  <label className="coach-check" key={c.id}>
-                    <input
-                      type="checkbox"
-                      aria-label={`${c.name}, ${slot.start}–${slot.end}`}
-                      checked={checked}
-                      disabled={!checked && count(slot) >= session.needed}
-                      onChange={(e) =>
-                        setChoices((prev) => ({
-                          ...prev,
-                          [c.id]: e.target.checked
-                            ? [...(prev[c.id] ?? []), slot]
-                            : (prev[c.id] ?? []).filter((b) => !same(b, slot)),
-                        }))
-                      }
-                    />
-                    <span>{c.name}</span>
-                    <small>
-                      {checked
-                        ? existing
-                          ? "Assigned"
-                          : "Selected"
-                        : existing
-                          ? "Will be unassigned"
-                          : "Available"}
-                    </small>
-                  </label>
-                );
+              {grouping && !home.length && candidates.length > 0 && (
+                <p className="small muted">
+                  None of {session.headCoachName || "this head coach"}&apos;s
+                  coaches are available. Coaches from other head coaches are
+                  below.
+                </p>
+              )}
+              {[home, others, unavailable].map((group, gi) => {
+                const items = group.map((c) => {
+                  const chosen = choices[c.id] ?? [];
+                  const existing = assigned.some((a) => a.coachId === c.id);
+                  const isFull = fullSession.every((b) =>
+                    chosen.some((x) => same(x, b)),
+                  );
+                  const hoursShown = hoursOpen.includes(c.id);
+                  const noRoom = fullSession.every(
+                    (b) => count(b) >= maxCoaches(session),
+                  );
+                  // Coaches can only be given hours they said they are available.
+                  const free = (b: Slot) =>
+                    isAvailable(state, c.id, session, b.start);
+                  const freeBlocks = fullSession.filter(free);
+                  const open = freeBlocks.filter(
+                    (b) => count(b) < maxCoaches(session),
+                  );
+                  const roomy = fullSession.filter(
+                    (b) => count(b) < maxCoaches(session),
+                  );
+                  // Someone already assigned can be re-ticked to keep their hours.
+                  const blocked = !chosen.length && !existing && !roomy.length;
+                  return (
+                    <div className="stack coach-assign" key={c.id}>
+                      <label className="coach-check">
+                        <input
+                          type="checkbox"
+                          aria-label={c.name}
+                          checked={chosen.length > 0}
+                          disabled={blocked}
+                          onChange={(e) => {
+                            // Full session by default: every available hour that
+                            // still has room (every hour with room if none).
+                            const slots = e.target.checked
+                              ? existing
+                                ? (originalChoices[c.id] ?? open)
+                                : open.length
+                                  ? open
+                                  : roomy
+                              : [];
+                            const reasons =
+                              e.target.checked && !existing
+                                ? [
+                                    ...(!freeBlocks.length
+                                      ? [
+                                          `${c.name} hasn't said they are available on ${format(parseISO(session.date), "EEE d MMM")}.`,
+                                        ]
+                                      : []),
+                                    ...(grouping &&
+                                    !isHome(c) &&
+                                    c.headCoaches?.length
+                                      ? [
+                                          `${c.name} reports to ${headCoachesText(c)}, who will see this booking on their Assign coaches page.`,
+                                        ]
+                                      : []),
+                                  ]
+                                : [];
+                            if (reasons.length)
+                              setPending({ coach: c, slots, reasons });
+                            else
+                              setChoices((prev) => ({
+                                ...prev,
+                                [c.id]: slots,
+                              }));
+                          }}
+                        />
+                        <span>
+                          {c.name}
+                          {grouping && !isHome(c) && (
+                            <small className="block muted">
+                              {c.headCoaches?.length
+                                ? `Reports to ${headCoachesText(c)}`
+                                : "No head coach set"}
+                            </small>
+                          )}
+                        </span>
+                        <small>
+                          {chosen.length
+                            ? isFull && chosen.length === fullSession.length
+                              ? `Full session · ${hours(chosen)} h`
+                              : `${slotText(chosen.slice().sort((a, b) => a.start.localeCompare(b.start)))} · ${hours(chosen)} h`
+                            : existing
+                              ? "Will be unassigned"
+                              : noRoom
+                                ? "Session full"
+                                : !freeBlocks.length
+                                  ? "Not available"
+                                  : !open.length
+                                    ? "Available hours are full"
+                                    : freeBlocks.length < fullSession.length
+                                      ? `Available ${slotText(freeBlocks)} only`
+                                      : "Available"}
+                        </small>
+                      </label>
+                      {chosen.length > 0 && (
+                        <button
+                          type="button"
+                          className="text-link coach-hours-toggle"
+                          aria-expanded={hoursShown}
+                          onClick={() =>
+                            setHoursOpen((prev) =>
+                              hoursShown
+                                ? prev.filter((id) => id !== c.id)
+                                : [...prev, c.id],
+                            )
+                          }
+                        >
+                          {hoursShown ? "Hide hours" : "Change hours"}
+                        </button>
+                      )}
+                      {chosen.length > 0 && hoursShown && (
+                        <div className="row wrap coach-hours">
+                          {slots.map((slot) => {
+                            const checked = chosen.some((b) => same(b, slot));
+                            return (
+                              <label
+                                key={slot.start}
+                                className={`availability-day-chip ${checked ? "on" : ""}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${c.name}, ${slot.start}–${slot.end}`}
+                                  checked={checked}
+                                  disabled={
+                                    !checked &&
+                                    count(slot) >= maxCoaches(session)
+                                  }
+                                  onChange={(e) =>
+                                    setChoices((prev) => ({
+                                      ...prev,
+                                      [c.id]: e.target.checked
+                                        ? [...(prev[c.id] ?? []), slot]
+                                        : (prev[c.id] ?? []).filter(
+                                            (b) => !same(b, slot),
+                                          ),
+                                    }))
+                                  }
+                                />
+                                {slot.start}–{slot.end}
+                                {!isAvailable(
+                                  state,
+                                  c.id,
+                                  session,
+                                  slot.start,
+                                ) && <small> · not available</small>}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                });
+                if (gi === 0) return <Fragment key="home">{items}</Fragment>;
+                return group.length ? (
+                  <details key={gi} className="other-coaches">
+                    <summary>
+                      {gi === 1
+                        ? `Coaches from other head coaches (${group.length})`
+                        : `Not available or no availability given (${group.length})`}
+                    </summary>
+                    <div className="stack">{items}</div>
+                  </details>
+                ) : null;
               })}
             </fieldset>
           );
-        })}
+        })()}
+      {pending && (
+        <AssignWarning
+          coachName={pending.coach.name}
+          reasons={pending.reasons}
+          onCancel={() => setPending(null)}
+        >
+          <Button
+            onClick={() => {
+              setChoices((prev) => ({
+                ...prev,
+                [pending.coach.id]: pending.slots,
+              }));
+              setPending(null);
+            }}
+          >
+            Assign anyway
+          </Button>
+        </AssignWarning>
+      )}
       {reviewing && (
         <section className="stack" aria-label="Assignment change summary">
           <p>
@@ -206,7 +405,7 @@ export function AssignmentEditor({
                         <h5>
                           {side}{" "}
                           <span>
-                            {coaches.length}/{session.needed} coaches
+                            {coaches.length}/{coachRange(session)} coaches
                           </span>
                         </h5>
                         {!coaches.length && (
@@ -249,11 +448,12 @@ export function AssignmentEditor({
                     );
                   })}
                 </div>
-                {index < allBlocks.length - 1 && (
-                  <div className="assignment-comparison-break">
-                    15-minute break
-                  </div>
-                )}
+                {index < allBlocks.length - 1 &&
+                  allBlocks[index + 1].start !== block.end && (
+                    <div className="assignment-comparison-break">
+                      15-minute break
+                    </div>
+                  )}
               </Fragment>
             ))}
           </div>
@@ -313,10 +513,10 @@ export function AssignmentEditor({
           Cancel
         </Button>
         <Button
-          disabled={tooMany || changedRemotely || !changes.length}
+          disabled={tooMany || changedRemotely || !canSave}
           onClick={async () => {
             setError("");
-            if (tooMany || changedRemotely || !changes.length) return;
+            if (tooMany || changedRemotely || !canSave) return;
             for (const selected of Object.values(choices))
               if (
                 selected.some((slot, i) =>
@@ -348,42 +548,22 @@ export function AssignmentEditor({
               return;
             }
             if (
-              await commit("Assignments updated", session.title, (s) => {
-                for (const coach of s.coaches) {
-                  const selected = (choices[coach.id] ?? [])
-                    .slice()
-                    .sort((a, b) => a.start.localeCompare(b.start));
-                  const existing = s.assignments.find(
-                    (a) =>
-                      !a.cancelled &&
-                      a.sessionId === session.id &&
-                      a.coachId === coach.id,
-                  );
-                  if (existing) {
-                    if (slotText(existing.slots) === slotText(selected))
-                      continue;
-                    if (selected.length) existing.slots = selected;
-                    else existing.cancelled = true; // Keep original evidence for cancelled assignment history.
-                    // Do not silently approve a pending request with different requested slots.
-                    for (const request of s.requests.filter(
-                      (r) =>
-                        r.assignmentId === existing.id &&
-                        r.status === "Pending",
-                    ))
-                      request.status =
-                        slotText(request.requestedSlots ?? []) ===
-                        slotText(selected)
-                          ? "Approved"
-                          : "Rejected";
-                  } else if (selected.length)
-                    s.assignments.push({
-                      id: crypto.randomUUID(),
-                      sessionId: session.id,
-                      coachId: coach.id,
-                      slots: selected,
-                    });
-                }
-              })
+              await commit(
+                "Assignments updated",
+                `${session.title} · ${session.date}`,
+                (s) => {
+                  // This session: save every coach exactly as chosen.
+                  for (const coach of s.coaches)
+                    applyCoach(
+                      s,
+                      session.id,
+                      coach.id,
+                      (choices[coach.id] ?? [])
+                        .slice()
+                        .sort((a, b) => a.start.localeCompare(b.start)),
+                    );
+                },
+              )
             ) {
               unsaved.saved();
               onClose();

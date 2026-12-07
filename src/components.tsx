@@ -1,9 +1,11 @@
 import { confirmDiscard } from "./unsavedChanges";
 import { SessionStatus } from "./SessionStatus";
-import { useEffect, useRef, useState, Component } from "react";
+import { useEffect, useId, useRef, useState, Component } from "react";
 import type { ButtonHTMLAttributes, ErrorInfo, ReactNode } from "react";
 import { format, parseISO } from "date-fns";
 import type { Session, Slot } from "./model";
+import { allProgrammeTypes } from "./model";
+import { useStore } from "./store";
 
 export interface ErrorBoundaryState {
   hasError: boolean;
@@ -125,15 +127,19 @@ export function Heading({
   title,
   subtitle,
   action,
+  level = 1,
 }: {
   title: string;
   subtitle: string;
   action?: ReactNode;
+  /** 2 when the heading introduces a section inside a page. */
+  level?: 1 | 2;
 }) {
+  const Title = level === 1 ? "h1" : "h2";
   return (
     <div className="page-heading">
       <div>
-        <h1>{title}</h1>
+        <Title>{title}</Title>
         <p>{subtitle}</p>
       </div>
       {action}
@@ -173,6 +179,7 @@ export function Modal({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current!;
     const previous = document.activeElement as HTMLElement;
@@ -186,14 +193,14 @@ export function Modal({
     <dialog
       ref={ref}
       className="modal"
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (confirmDiscard(ref.current)) onClose();
       }}
     >
       <div className="row between">
-        <h2 id="modal-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <Button
           variant="link"
           aria-label="Close dialog"
@@ -277,6 +284,19 @@ export function SlotsEditor({
           No hours worked. Verify this only if you did not attend.
         </p>
       )}
+    </div>
+  );
+}
+
+export function ProgrammeLegend() {
+  return (
+    <div className="programme-legend" aria-label="Programme colours">
+      {allProgrammeTypes(useStore().state).map(({ type, short }) => (
+        <span key={type}>
+          <i className={`legend-swatch programme-${type}`} aria-hidden="true" />
+          {short}
+        </span>
+      ))}
     </div>
   );
 }
