@@ -1,12 +1,12 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { AssignmentEditor } from "./AssignmentEditor";
 import { Link } from "react-router-dom";
 import { canVerify } from "./model";
 import type { Session } from "./model";
 import { slotText } from "./model";
 import { useStore } from "./store";
-import { SessionInfo } from "./components";
+import { Button, SessionInfo } from "./components";
 import { SessionTimeline } from "./SessionTimeline";
-import { isCurrentHeadCoach } from "./headCoaches";
 
 export function SessionDetails({
   session,
@@ -17,9 +17,21 @@ export function SessionDetails({
   action?: ReactNode;
   onAction?: () => void;
 }) {
-  const { state, role, coachId, now, userName } = useStore();
+  const { state, role, coachId, now, manages } = useStore();
+  // Head coaches assign coaches right here instead of leaving the popup.
+  const [assigning, setAssigning] = useState(false);
   const current = state.sessions.find((s) => s.id === session.id);
   if (!current) return <p>This programme is no longer available.</p>;
+  if (assigning)
+    return (
+      <>
+        <SessionInfo session={current} />
+        <AssignmentEditor
+          session={current}
+          onClose={() => setAssigning(false)}
+        />
+      </>
+    );
   if (current.cancelled)
     return (
       <>
@@ -42,7 +54,7 @@ export function SessionDetails({
   const canSeeTimeline =
     role === "Admin" ||
     (role === "Head Coach"
-      ? isCurrentHeadCoach(current.headCoachName, userName)
+      ? manages(current)
       : state.assignments.some(
           (a) => a.sessionId === current.id && a.coachId === coachId,
         ));
@@ -63,27 +75,23 @@ export function SessionDetails({
             >
               View reports
             </Link>
-          ) : role === "Head Coach" &&
-            isCurrentHeadCoach(current.headCoachName, userName) ? (
-            <Link
-              className="button primary"
-              to={
-                current.date + "T" + current.start <= now
-                  ? `/attendance/${current.id}`
-                  : `/calendar?date=${current.date}`
-              }
-            >
-              {current.date + "T" + current.start <= now
-                ? "Take attendance"
-                : "View assignments"}
-            </Link>
+          ) : role === "Head Coach" && manages(current) ? (
+            current.date + "T" + current.start <= now ? (
+              <Link className="button primary" to={`/attendance/${current.id}`}>
+                Take attendance
+              </Link>
+            ) : (
+              <Button onClick={() => setAssigning(true)}>
+                Update assignments
+              </Button>
+            )
           ) : assigned.some((a) => a.coachId === coachId) &&
-            canVerify(current, now) ? (
+            canVerify(current, now, state) ? (
             <Link
               className="button primary"
-              to={`/timesheet?assignment=${assigned.find((a) => a.coachId === coachId)!.id}`}
+              to={`/sessions?tab=To+confirm&assignment=${assigned.find((a) => a.coachId === coachId)!.id}`}
             >
-              Verify attendance
+              Confirm my hours
             </Link>
           ) : null)}
       </div>

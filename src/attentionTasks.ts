@@ -1,19 +1,30 @@
-﻿import type { State, Role } from "./model";
-import { assignmentBlocks, blocks, canVerify, reportRows } from "./model";
-import { isCurrentHeadCoach } from "./headCoaches";
+import type { State, Role, Session } from "./model";
+import {
+  assignmentBlocks,
+  blocks,
+  canVerify,
+  headCoachRecord,
+  partialPending,
+  reportRows,
+  sessionConfirmed,
+  submittedRecord,
+} from "./model";
 export type AttentionTask = {
   id: string;
   title: string;
   date: string;
   action: string;
   to: string;
+  /** Head Coach: staffing an upcoming session, or attendance for one that has started. */
+  kind: "assign" | "attendance";
 };
 export function attentionTasks(
   state: State,
   role: Role,
   coachId: string,
   now: string,
-  userName?: string,
+  /** Head Coach: programmes they are in charge of. */
+  owns: (session: Session) => boolean = () => false,
 ): AttentionTask[] {
   if (role === "Admin")
     return reportRows(state)
@@ -32,13 +43,12 @@ export function attentionTasks(
         title: r.programme,
         date: r.date,
         action: "Review discrepancy",
+        kind: "attendance" as const,
         to:
-          "/reports?group=review&month=" +
+          "/reports?month=" +
           r.date.slice(0, 7) +
-          "&coach=" +
-          encodeURIComponent(r.coachId) +
-          "&date=" +
-          r.date,
+          "&person=" +
+          encodeURIComponent("ac:" + r.coachId),
       }));
   return state.sessions
     .filter((s) => !s.cancelled)
@@ -49,30 +59,30 @@ export function attentionTasks(
       if (role === "Assistant Coach") {
         const pending = assigned.find(
           (a) =>
-            a.coachId === coachId &&
-            !state.drafts[a.id]?.verifiedAt &&
-            !state.submissions
-              .filter(
-                (v) => v.coachId === coachId && v.month === s.date.slice(0, 7),
-              )
-              .at(-1)?.records[a.id]?.verifiedAt,
+            a.coachId === coachId && !submittedRecord(state, a, s)?.verifiedAt,
         );
-        return pending && canVerify(s, now)
+        return pending && canVerify(s, now, state)
           ? [
               {
                 id: s.id,
                 title: s.title,
                 date: s.date,
-                action: "Verify attendance",
-                to: "/timesheet?assignment=" + encodeURIComponent(pending.id),
+                action: "Confirm my hours",
+                kind: "attendance" as const,
+                to:
+                  "/sessions?tab=To+confirm&assignment=" +
+                  encodeURIComponent(pending.id),
               },
             ]
           : [];
       }
-      if (!isCurrentHeadCoach(s.headCoachName, userName)) return [];
+      if (!owns(s)) return [];
       const started = s.date + "T" + s.start <= now;
+      // A confirmed session never asks for attendance again (partial reviews still do).
+      const confirmed = sessionConfirmed(state, s.id);
       const needsAttendance =
         started &&
+        !confirmed &&
         assigned.some(
           (a) =>
             !state.attendance[a.id]?.savedAt ||
@@ -93,18 +103,31 @@ export function attentionTasks(
               ),
             ).length < s.needed,
         );
-      return needsAttendance || needsAssignments
+      const needsPartial = assigned.some((a) => partialPending(state, a, s));
+      const needsOwnAttendance =
+        started && !confirmed && !headCoachRecord(state, s.id);
+      return needsPartial ||
+        needsAttendance ||
+        needsOwnAttendance ||
+        needsAssignments
         ? [
             {
               id: s.id,
               title: s.title,
               date: s.date,
-              action: needsAttendance
-                ? "Complete attendance"
-                : "Complete assignments",
-              to: needsAttendance
-                ? "/attendance/" + encodeURIComponent(s.id)
-                : "/calendar?date=" + s.date,
+              action: needsPartial
+                ? "Confirm partial session"
+                : needsAttendance
+                  ? "Complete attendance"
+                  : needsOwnAttendance
+                    ? "Confirm my attendance"
+                    : "Complete assignments",
+              kind: needsAssignments
+                ? ("assign" as const)
+                : ("attendance" as const),
+              to: needsAssignments
+                ? "/programmes?date=" + s.date
+                : "/attendance/" + encodeURIComponent(s.id),
             },
           ]
         : [];

@@ -1,22 +1,24 @@
 import { MonthNavigation } from "./MonthNavigation";
-import { AttentionList } from "./AttentionList";
-import { FileDown, FileSpreadsheet, Sheet } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { FileSpreadsheet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { GenerateTimesheet, type TimesheetPerson } from "./TimesheetExport";
+import { accountRequest, type Account } from "./accounts";
+import { cloudEnabled } from "./dataConfig";
+import { Link, useSearchParams } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { Badge, Button, Heading, Modal, SlotsEditor } from "./components";
 import { useStore } from "./store";
 import {
+  headCoachRows,
   hours,
   isFinalised,
   reportRows,
-  sameSlots,
   sheetFingerprint,
   slotText,
-  toCsv,
+  submittedRecord,
   validateSlots,
 } from "./model";
-import type { ReportRow, Slot } from "./model";
+import type { HeadCoachRow, ReportRow, Slot } from "./model";
 
 function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob),
@@ -27,216 +29,31 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function ExportActions({
-  rows,
-  allRows,
-  title,
-  final,
-  completedIds,
-}: {
-  rows: ReportRow[];
-  allRows: ReportRow[];
-  title: string;
-  final: boolean;
-  completedIds: string[];
-}) {
-  const { notify } = useStore();
-  const [scope, setScope] = useState("filtered");
-  const [google, setGoogle] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const selected = scope === "all" ? allRows : rows;
-  const exportApproved =
-    final &&
-    selected.length > 0 &&
-    selected.every((r) => completedIds.includes(r.id));
-  const exportTitle = `${exportApproved ? "approved" : "draft"}-${title}`;
-  const values = () => {
-    const deployment = title.startsWith("deployment-attendance-");
-    const shared = ["S/N", "Coach", "Programme", "Date", "Venue"];
-    const columns = deployment
-      ? [
-          "Deployed slots",
-          "Deployed hours",
-          "Accepted worked slots",
-          "Accepted hours",
-          "Hours difference",
-          "Timeslot comparison",
-          "Source",
-          "Addition reason",
-        ]
-      : ["Head Coach slots", "HC hours", "Assistant Coach slots", "AC hours"];
-    return [
-      [
-        ...shared,
-        ...columns,
-        "Approval",
-        "Status",
-        "Record ID",
-        "Resolution reason",
-        "Reviewed by",
-        "Reviewed at",
-      ],
-      ...selected.map((r, i) => [
-        i + 1,
-        r.coach,
-        r.programme,
-        r.date,
-        r.venue,
-        ...(deployment
-          ? [
-              slotText(r.assigned),
-              hours(r.assigned),
-              !completedIds.includes(r.id)
-                ? "Upcoming"
-                : r.final === undefined
-                  ? "Awaiting review"
-                  : slotText(r.final),
-              !completedIds.includes(r.id) || r.final === undefined
-                ? ""
-                : hours(r.final),
-              !completedIds.includes(r.id) || r.final === undefined
-                ? ""
-                : hourDifference(r),
-              !completedIds.includes(r.id) || r.final === undefined
-                ? ""
-                : sameSlots(r.assigned, r.final)
-                  ? "Matches deployment"
-                  : "Timeslots differ",
-              r.source,
-              r.additionReason ?? "",
-            ]
-          : [
-              slotText(r.head),
-              r.head === undefined ? "" : hours(r.head),
-              slotText(r.assistant),
-              r.assistant === undefined ? "" : hours(r.assistant),
-            ]),
-        final && completedIds.includes(r.id) ? "Approved" : "Draft",
-        completedIds.includes(r.id) ? reviewStatus(r, final) : "Upcoming",
-        r.id,
-        r.resolved?.reason ?? "",
-        r.resolved?.by ?? "",
-        r.resolved?.at ?? "",
-      ]),
-    ];
-  };
-  const csv = () =>
-    download(
-      new Blob([toCsv(values())], { type: "text/csv;charset=utf-8" }),
-      `${exportTitle}.csv`,
-    );
-  async function excel() {
-    setBusy(true);
-    try {
-      const { default: writeExcel } =
-        await import("write-excel-file/universal");
-      const blob = await writeExcel(values(), {
-        sheet: "Coach Calendar",
-        stickyRowsCount: 1,
-        columns: Array.from({ length: values()[0].length }, (_, i) => ({
-          width: i === 3 ? 55 : 24,
-        })),
-      }).toBlob();
-      download(blob, `${exportTitle}.xlsx`);
-      notify("Excel workbook downloaded. Open the .xlsx file in Excel.");
-    } catch (error) {
-      console.error("Excel export failed", error);
-      notify("Excel export failed. Please try again, or download the CSV.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <details className="export-section report-export">
-      <summary>
-        Export {exportApproved ? "approved sheet" : "draft sheet"}
-      </summary>
-      <div className="row between wrap">
-        <strong>Export this sheet</strong>
-        <div className="row">
-          <Button
-            variant={scope === "filtered" ? "primary" : "secondary"}
-            onClick={() => setScope("filtered")}
-          >
-            Filtered results ({rows.length})
-          </Button>
-          <Button
-            variant={scope === "all" ? "primary" : "secondary"}
-            onClick={() => setScope("all")}
-          >
-            All rows ({allRows.length})
-          </Button>
-        </div>
-      </div>
-      <div className="actions wrap">
-        <Button variant="secondary" disabled={busy} onClick={csv}>
-          <FileDown aria-hidden="true" />
-          Download .csv
-        </Button>
-        <Button variant="secondary" disabled={busy} onClick={excel}>
-          <FileSpreadsheet aria-hidden="true" />
-          {busy ? "Preparing workbook…" : "Open in Excel"}
-        </Button>
-        <Button variant="secondary" onClick={() => setGoogle(true)}>
-          <Sheet aria-hidden="true" />
-          Open in Google Sheets
-        </Button>
-      </div>
-      <p className="small muted">
-        Export includes the entire selected result set, not only this page.
-        Excel opens from the downloaded workbook.
-      </p>
-      {google && (
-        <Modal title="Open in Google Sheets" onClose={() => setGoogle(false)}>
-          <p>
-            Download this sheet as a CSV, then import it into Google Sheets
-            using <strong>File → Import → Upload</strong>.
-          </p>
-          <p className="muted">
-            Direct Google account integration is not connected in this local
-            application.
-          </p>
-          <div className="actions">
-            <Button onClick={csv}>Download CSV for import</Button>
-            <a
-              className="button secondary"
-              href="https://sheets.google.com"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open Google Sheets
-            </a>
-          </div>
-        </Modal>
-      )}
-    </details>
-  );
-}
-
 type ReviewGroup = "awaiting" | "review" | "ready" | "approved";
 function reviewGroup(row: ReportRow, approved: boolean): ReviewGroup {
-  if (row.head === undefined || row.assistant === undefined) return "awaiting";
+  if (
+    row.partialPending ||
+    row.head === undefined ||
+    row.assistant === undefined
+  )
+    return "awaiting";
   if (row.final !== undefined) return approved ? "approved" : "ready";
   return "review";
 }
 function reviewStatus(row: ReportRow, approved: boolean) {
   const group = reviewGroup(row, approved);
   if (group === "approved") return "Approved";
-  if (group === "ready")
-    return row.resolved
-      ? "Resolved - ready for approval"
-      : "Matched - ready for approval";
-  if (group === "review") return "Timeslots differ";
+  if (group === "ready") return row.resolved ? "Resolved" : "Matched";
+  if (group === "review")
+    return row.partialReview?.decision === "Disputed"
+      ? "Partial disputed by HC"
+      : "Hours differ";
+  if (row.partialPending) return "Partial · Head Coach to confirm";
   if (row.head === undefined && row.assistant === undefined)
-    return "Awaiting HC and AC records";
+    return "Waiting for both";
   return row.head === undefined
-    ? "Awaiting HC attendance"
-    : "Awaiting AC timesheet";
-}
-function hourDifference(row: ReportRow) {
-  const difference =
-    Math.round((hours(row.final ?? []) - hours(row.assigned)) * 100) / 100;
-  return `${difference > 0 ? "+" : ""}${difference} h`;
+    ? "Head Coach to confirm"
+    : "Hours not confirmed";
 }
 function SourceSlots({
   title,
@@ -298,42 +115,87 @@ function SourceSlots({
     </section>
   );
 }
+/** One person's month: an Assistant Coach's records, or a Head Coach's own sessions. */
+type Person = {
+  key: string;
+  name: string;
+  role: "Assistant Coach" | "Head Coach";
+  sessions: number;
+  hours: number;
+  /** Records Admin must decide (HC and AC disagree). */
+  fix: number;
+  /** What the person is still waiting on, or "" when nothing. */
+  waiting: string;
+  rows: ReportRow[];
+  head: HeadCoachRow[];
+};
+const statusOf = (p: Person, approved: boolean) =>
+  p.fix
+    ? { text: `${p.fix} to fix`, tone: "warning", rank: 0 }
+    : p.waiting
+      ? { text: p.waiting, tone: "", rank: 1 }
+      : approved && p.role === "Assistant Coach"
+        ? { text: "Approved", tone: "success", rank: 3 }
+        : { text: "Ready", tone: "success", rank: 2 };
+const headStatus: Record<HeadCoachRow["status"], string> = {
+  Confirmed: "Attended",
+  "Did not attend": "Did not attend",
+  "Not confirmed": "Not recorded",
+  Upcoming: "Upcoming",
+};
+const longDate = (date: string) => format(parseISO(date), "EEE d MMM");
+
 export function Reports() {
   const { state, commit, now, notify } = useStore();
   const [params, setParams] = useSearchParams();
-  const rawSheet = params.get("sheet");
-  const sheet =
-    rawSheet === "deployment" ||
-    rawSheet === "final" ||
-    rawSheet === "deployment-attendance"
-      ? "deployment"
-      : "attendance";
   const requestedMonth = params.get("month") ?? "";
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
     ? requestedMonth
     : now.slice(0, 7);
-  const query = params.get("q") ?? "",
-    coach = params.get("coach") ?? "",
-    programme = params.get("programme") ?? "",
-    date = params.get("date") ?? "";
-  const group =
-    params.get("group") ??
-    (rawSheet === "awaiting-submission"
-      ? "awaiting"
-      : rawSheet === "attendance-mismatch"
-        ? "review"
-        : "");
-  const pageSize = Number(params.get("size"));
-  const size = [25, 50, 100].includes(pageSize) ? pageSize : 50;
-  const page = Math.max(1, Number(params.get("page")) || 1);
+  const query = params.get("q") ?? "";
+  // Old links (e.g. from the to-do list) name a coach; open their summary.
+  const personKey =
+    params.get("person") ??
+    (params.get("coach") ? `ac:${params.get("coach")}` : "");
   const [detail, setDetail] = useState<string | null>(null),
     [decision, setDecision] = useState(""),
     [slots, setSlots] = useState<Slot[]>([]),
     [reason, setReason] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
   const [originalEvidence, setOriginalEvidence] = useState("");
   const [verify, setVerify] = useState(false),
     [approvalEvidence, setApprovalEvidence] = useState("");
+  // SportSync IDs for the timesheets, from the live accounts (by name).
+  const [sportsync, setSportsync] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    let active = true;
+    accountRequest({ action: "list" })
+      .then((data: { accounts: Account[] }) => {
+        if (active)
+          setSportsync(
+            Object.fromEntries(
+              data.accounts.map((a) => [
+                a.full_name.trim().toLowerCase(),
+                a.sportsync_id,
+              ]),
+            ),
+          );
+      })
+      .catch(() => {
+        /* Timesheets fall back to the coach id. */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const timesheetFor = (p: Person): TimesheetPerson => ({
+    name: p.name,
+    role: p.role,
+    coachId: p.key.startsWith("ac:") ? p.key.slice(3) : undefined,
+    sportsyncId: sportsync[p.name.trim().toLowerCase()],
+  });
   const all = useMemo(
     () => reportRows(state).filter((r) => r.date.startsWith(month)),
     [state, month],
@@ -346,38 +208,74 @@ export function Reports() {
   const approved =
     completed.every((r) => r.head !== undefined && r.assistant !== undefined) &&
     isFinalised(state, month, completed);
-  const counts = { awaiting: 0, review: 0, ready: 0, approved: 0 };
-  completed.forEach((r) => counts[reviewGroup(r, approved)]++);
   const blocking = completed.filter(
     (r) =>
       r.final === undefined ||
       r.head === undefined ||
       r.assistant === undefined,
   );
-  const base = sheet === "deployment" ? all : completed;
-  const rank = { awaiting: 0, review: 1, ready: 2, approved: 3 };
-  const filtered = base
-    .filter(
-      (r) =>
-        (!query ||
-          `${r.coach} ${r.programme} ${r.id}`
-            .toLowerCase()
-            .includes(query.toLowerCase())) &&
-        (!coach || r.coachId === coach) &&
-        (!programme || r.programme === programme) &&
-        (!date || r.date === date) &&
-        (!group || reviewGroup(r, approved) === group),
-    )
-    .sort(
-      (a, b) =>
-        (sheet === "attendance"
-          ? rank[reviewGroup(a, approved)] - rank[reviewGroup(b, approved)]
-          : 0) ||
-        a.date.localeCompare(b.date) ||
-        a.coach.localeCompare(b.coach),
-    );
-  const pages = Math.max(1, Math.ceil(filtered.length / size)),
-    current = Math.min(page, pages);
+  const headRows = headCoachRows(state, month, now).filter(
+    (r) => r.status !== "Upcoming",
+  );
+  const byDate = (a: ReportRow, b: ReportRow) =>
+    a.date.localeCompare(b.date) || a.programme.localeCompare(b.programme);
+  const people: Person[] = [
+    ...[...new Set(completed.map((r) => r.coachId))].map((coachId) => {
+      const rows = completed.filter((r) => r.coachId === coachId).sort(byDate);
+      const waitingHc = rows.filter(
+        (r) => r.head === undefined || r.partialPending,
+      ).length;
+      const waitingAc = rows.filter((r) => r.assistant === undefined).length;
+      return {
+        key: `ac:${coachId}`,
+        name: rows[0].coach,
+        role: "Assistant Coach" as const,
+        sessions: rows.length,
+        hours: rows.reduce((sum, r) => sum + hours(r.final ?? []), 0),
+        fix: rows.filter((r) => reviewGroup(r, approved) === "review").length,
+        waiting: [
+          waitingAc && `Hours not confirmed (${waitingAc})`,
+          waitingHc && `Head Coach to confirm (${waitingHc})`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        rows,
+        head: [],
+      };
+    }),
+    ...[...new Set(headRows.map((r) => r.headCoach))].map((name) => {
+      const head = headRows.filter((r) => r.headCoach === name);
+      const missing = head.filter((r) => r.status === "Not confirmed").length;
+      return {
+        key: `hc:${name}`,
+        name,
+        role: "Head Coach" as const,
+        sessions: head.length,
+        hours: head
+          .filter((r) => r.status === "Confirmed")
+          .reduce((sum, r) => sum + r.paidHours, 0),
+        fix: 0,
+        waiting: missing ? `Own attendance not recorded (${missing})` : "",
+        rows: [],
+        head,
+      };
+    }),
+  ].sort(
+    (a, b) =>
+      statusOf(a, approved).rank - statusOf(b, approved).rank ||
+      a.role.localeCompare(b.role) ||
+      a.name.localeCompare(b.name),
+  );
+  const shown = people.filter(
+    (p) => !query || p.name.toLowerCase().includes(query.toLowerCase()),
+  );
+  const person = people.find((p) => p.key === personKey);
+  const toFix = people.reduce((sum, p) => sum + p.fix, 0);
+  const waitingPeople = people.filter((p) => !p.fix && p.waiting).length;
+  const acHours = completed.reduce((sum, r) => sum + hours(r.final ?? []), 0);
+  const hcHours = people
+    .filter((p) => p.role === "Head Coach")
+    .reduce((sum, p) => sum + p.hours, 0);
   const row = all.find((r) => r.id === detail);
   const assignment = state.assignments.find((a) => a.id === detail);
   const session = state.sessions.find((s) => s.id === assignment?.sessionId);
@@ -387,7 +285,7 @@ export function Reports() {
   function change(values: Record<string, string>) {
     const next = new URLSearchParams(params);
     next.set("month", month);
-    next.set("page", "1");
+    next.delete("coach");
     Object.entries(values).forEach(([key, value]) =>
       value ? next.set(key, value) : next.delete(key),
     );
@@ -412,7 +310,8 @@ export function Reports() {
       setError(problem);
       return;
     }
-    const next = filtered.find(
+    // Next difference: this person's first, then anyone's.
+    const next = [...(person?.rows ?? []), ...completed].find(
       (r) => r.id !== row.id && reviewGroup(r, approved) === "review",
     );
     const saved = await commit(
@@ -448,342 +347,373 @@ export function Reports() {
       if (nextRecord && next) open(next);
       else {
         setDetail(null);
-        if (nextRecord) notify("No more mismatches in this filtered view.");
+        if (nextRecord) notify("No more differences to fix this month.");
       }
     }
   }
-  const totals = completed.reduce((sum, r) => sum + hours(r.final ?? []), 0);
+  const totals = acHours;
+  const hoursText = (slots?: Slot[]) =>
+    slots === undefined ? "Not yet" : `${hours(slots)} h`;
+  async function excel() {
+    setBusy(true);
+    try {
+      const { default: writeExcel } =
+        await import("write-excel-file/universal");
+      const head = (titles: string[]) =>
+        titles.map((value) => ({ value, fontWeight: "bold" as const }));
+      const summary = [
+        head(["Name", "Role", "Sessions", "Hours", "Status"]),
+        ...people.map((p) => [
+          { value: p.name },
+          { value: p.role },
+          { value: p.sessions },
+          { value: p.hours },
+          { value: statusOf(p, approved).text },
+        ]),
+      ];
+      const sessions = [
+        head([
+          "Name",
+          "Role",
+          "Date",
+          "Programme",
+          "Venue",
+          "Head Coach record (h)",
+          "Coach record (h)",
+          "Paid hours",
+          "Status",
+        ]),
+        ...people.flatMap((p) =>
+          p.role === "Assistant Coach"
+            ? p.rows.map((r) => [
+                { value: p.name },
+                { value: p.role },
+                { value: r.date },
+                { value: r.programme },
+                { value: r.venue },
+                r.head === undefined ? null : { value: hours(r.head) },
+                r.assistant === undefined
+                  ? null
+                  : { value: hours(r.assistant) },
+                r.final === undefined ? null : { value: hours(r.final) },
+                { value: reviewStatus(r, approved) },
+              ])
+            : p.head.map((r) => [
+                { value: p.name },
+                { value: p.role },
+                { value: r.date },
+                { value: r.programme },
+                { value: r.venue },
+                null,
+                null,
+                { value: r.status === "Confirmed" ? r.paidHours : 0 },
+                { value: headStatus[r.status] },
+              ]),
+        ),
+      ];
+      const blob = await writeExcel([
+        {
+          data: summary,
+          sheet: "Summary",
+          stickyRowsCount: 1,
+          columns: [
+            { width: 30 },
+            { width: 16 },
+            { width: 10 },
+            { width: 10 },
+            { width: 40 },
+          ],
+        },
+        {
+          data: sessions,
+          sheet: "Sessions",
+          stickyRowsCount: 1,
+          columns: [
+            { width: 30 },
+            { width: 16 },
+            { width: 12 },
+            { width: 50 },
+            { width: 28 },
+            { width: 12 },
+            { width: 12 },
+            { width: 12 },
+            { width: 30 },
+          ],
+        },
+      ]).toBlob();
+      download(blob, `${approved ? "approved" : "draft"}-hours-${month}.xlsx`);
+      notify("Excel workbook downloaded.");
+    } catch (cause) {
+      console.error("Excel export failed", cause);
+      notify("Excel export failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <Heading
-        title="Reports"
-        subtitle="Review records, approve final attendance, then export. Counts represent coach-session records."
+        title="Attendance/Timesheet Reports"
+        subtitle="Each coach's hours for the month. Fix any differences, then approve and download."
         action={
           <MonthNavigation
             month={month}
-            onChange={(month) => change({ month })}
+            onChange={(month) => change({ month, person: "" })}
             picker
           />
         }
       />
-      <AttentionList />
-      <div className="report-summary">
-        {(
-          [
-            ["awaiting", "Awaiting records"],
-            ["review", "Needs review"],
-            ["ready", "Ready for approval"],
-            ["approved", "Approved"],
-          ] as const
-        ).map(([key, title]) => (
-          <button
-            key={key}
-            className={`card report-summary-card ${group === key ? "active" : ""}`}
-            aria-pressed={group === key}
-            onClick={() => change({ sheet: "attendance", group: key })}
-          >
-            <strong>{counts[key]}</strong>
-            <span>{title}</span>
-            <small>coach-session records</small>
-          </button>
-        ))}
-      </div>
-      <div className="tabs report-tabs" aria-label="Report sheets">
-        {[
-          ["attendance", "Attendance review"],
-          ["deployment", "Approval"],
-        ].map(([key, title]) => (
-          <Button
-            key={key}
-            variant={sheet === key ? "primary" : "secondary"}
-            onClick={() => change({ sheet: key, group: "" })}
-          >
-            {title}
-          </Button>
-        ))}
-      </div>
-      {sheet === "attendance" && (
-        <p className="muted">
-          Outstanding records appear first. Missing records are awaiting
-          submission, not zero attendance. Future sessions appear in Approval.
+      <section className="card stack" aria-label="Month summary">
+        <div className="row between wrap">
+          <div>
+            <h2>{format(parseISO(month + "-01"), "MMMM yyyy")}</h2>
+            <p className="muted">
+              {people.length} people · {acHours} h assistant coaches · {hcHours}{" "}
+              h head coaches
+            </p>
+          </div>
+          <div className="actions wrap">
+            <Button variant="secondary" disabled={busy} onClick={excel}>
+              <FileSpreadsheet aria-hidden="true" />
+              {busy ? "Preparing…" : "Download Excel"}
+            </Button>
+            <Button
+              disabled={approved || !completed.length || !!blocking.length}
+              onClick={() => {
+                setApprovalEvidence(sheetFingerprint(completed));
+                setVerify(true);
+              }}
+            >
+              {approved ? "Month approved" : "Approve month"}
+            </Button>
+          </div>
+        </div>
+        <p role="status">
+          {approved
+            ? `Approved ${state.finalised[month]?.at.slice(0, 10)}. Any later change needs approving again.`
+            : !completed.length
+              ? "No completed sessions this month yet."
+              : toFix || waitingPeople
+                ? [
+                    toFix &&
+                      `${toFix} ${toFix === 1 ? "difference" : "differences"} to fix`,
+                    waitingPeople &&
+                      `${waitingPeople} ${waitingPeople === 1 ? "person" : "people"} still waiting`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") + " before you can approve."
+                : "Everything matches. Ready to approve."}
         </p>
-      )}
-      {sheet === "deployment" && (
-        <section className="card stack" aria-label="Approval progress">
-          <h2>
-            {approved
-              ? "Final attendance approved"
-              : "Approve final attendance"}
-          </h2>
-          <p>
-            {completed.length} completed records ·{" "}
-            {completed.length - blocking.length} ready · {totals} accepted hours
-          </p>
-          {blocking.length > 0 && (
-            <p role="status">
-              Cannot approve yet: {counts.awaiting} missing records and{" "}
-              {counts.review} timeslot differences.
+      </section>
+      {!person ? (
+        <section className="card stack">
+          <div className="row between wrap">
+            <h2>Coaches</h2>
+            <input
+              type="search"
+              aria-label="Find a coach"
+              placeholder="Find a coach"
+              value={query}
+              onChange={(e) => change({ q: e.target.value })}
+            />
+          </div>
+          <div className="table-scroll">
+            <table className="report-people">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Sessions</th>
+                  <th>Hours</th>
+                  <th>Status</th>
+                  <th>
+                    <span className="sr-only">Open</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((p) => {
+                  const status = statusOf(p, approved);
+                  return (
+                    <tr key={p.key}>
+                      <td>
+                        <strong>{p.name}</strong>
+                      </td>
+                      <td>{p.role}</td>
+                      <td>{p.sessions}</td>
+                      <td>{p.hours} h</td>
+                      <td>
+                        <Badge tone={status.tone}>{status.text}</Badge>
+                      </td>
+                      <td>
+                        <div className="row wrap">
+                          <Button
+                            variant="secondary"
+                            onClick={() => change({ person: p.key })}
+                          >
+                            {p.fix ? "Fix" : "View"}
+                          </Button>
+                          <GenerateTimesheet
+                            person={timesheetFor(p)}
+                            month={month}
+                            label="Timesheet"
+                            variant="secondary"
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!shown.length && (
+            <p className="empty">
+              {people.length
+                ? "No coach matches your search."
+                : "No completed sessions this month."}
             </p>
           )}
-          {!completed.length && <p>No completed records for this month.</p>}
-          {approved && (
-            <p>
-              Approved {state.finalised[month]?.at}. Source changes require a
-              new approval.
-            </p>
-          )}
-          <Button
-            disabled={approved || !completed.length || !!blocking.length}
-            onClick={() => {
-              setApprovalEvidence(sheetFingerprint(completed));
-              setVerify(true);
-            }}
+        </section>
+      ) : (
+        <section className="card stack" aria-label={person.name}>
+          <Link
+            className="text-link"
+            to={`?month=${month}${query ? `&q=${encodeURIComponent(query)}` : ""}`}
           >
-            {approved ? "Approved" : "Approve final attendance"}
-          </Button>
+            ‹ All coaches
+          </Link>
+          <div className="row between wrap">
+            <div>
+              <h2>{person.name}</h2>
+              <p className="muted">
+                {person.role} · {person.sessions} sessions · {person.hours} h
+              </p>
+            </div>
+            <div className="row wrap">
+              <Badge tone={statusOf(person, approved).tone}>
+                {statusOf(person, approved).text}
+              </Badge>
+              <GenerateTimesheet
+                person={timesheetFor(person)}
+                month={month}
+                label="Download timesheet"
+              />
+            </div>
+          </div>
+          <div className="table-scroll">
+            {person.role === "Assistant Coach" ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Programme</th>
+                    <th>Head Coach says</th>
+                    <th>Coach says</th>
+                    <th>Paid hours</th>
+                    <th>Status</th>
+                    <th>
+                      <span className="sr-only">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {person.rows.map((r) => {
+                    const group = reviewGroup(r, approved);
+                    return (
+                      <tr key={r.id}>
+                        <td>{longDate(r.date)}</td>
+                        <td>
+                          {r.programme}
+                          <small className="block muted">{r.venue}</small>
+                        </td>
+                        <td>{hoursText(r.head)}</td>
+                        <td>{hoursText(r.assistant)}</td>
+                        <td>
+                          <strong>{hoursText(r.final)}</strong>
+                        </td>
+                        <td>
+                          <Badge
+                            tone={
+                              group === "review"
+                                ? "warning"
+                                : group === "awaiting"
+                                  ? ""
+                                  : "success"
+                            }
+                          >
+                            {reviewStatus(r, approved)}
+                          </Badge>
+                        </td>
+                        <td>
+                          <Button
+                            variant={
+                              group === "review" ? "primary" : "secondary"
+                            }
+                            onClick={() => open(r)}
+                          >
+                            {group === "review" ? "Fix" : "Details"}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Programme</th>
+                    <th>Time</th>
+                    <th>Paid hours</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {person.head.map((r) => (
+                    <tr key={r.sessionId}>
+                      <td>{longDate(r.date)}</td>
+                      <td>
+                        {r.programme}
+                        <small className="block muted">{r.venue}</small>
+                      </td>
+                      <td>
+                        {r.start}–{r.end}
+                      </td>
+                      <td>
+                        <strong>
+                          {r.status === "Confirmed" ? r.paidHours : 0} h
+                        </strong>
+                      </td>
+                      <td>
+                        <Badge
+                          tone={
+                            r.status === "Confirmed"
+                              ? "success"
+                              : r.status === "Not confirmed"
+                                ? "warning"
+                                : ""
+                          }
+                        >
+                          {headStatus[r.status]}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          {person.role === "Head Coach" && (
+            <p className="small muted">
+              Head Coaches don&apos;t have to attend every session; only
+              sessions they attended are paid.
+            </p>
+          )}
         </section>
       )}
-      <div className="filters report-filters">
-        <label>
-          Search
-          <input
-            type="search"
-            placeholder="Coach or programme"
-            value={query}
-            onChange={(e) => change({ q: e.target.value })}
-          />
-        </label>
-        <label>
-          Coach
-          <select
-            value={coach}
-            onChange={(e) => change({ coach: e.target.value })}
-          >
-            <option value="">All coaches</option>
-            {state.coaches.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Programme
-          <select
-            value={programme}
-            onChange={(e) => change({ programme: e.target.value })}
-          >
-            <option value="">All programmes</option>
-            {[...new Set(all.map((r) => r.programme))].map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Date
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => change({ date: e.target.value })}
-          />
-        </label>
-        <label>
-          Status
-          <select
-            aria-label="Status"
-            value={group}
-            onChange={(e) => change({ group: e.target.value })}
-          >
-            <option value="">All statuses</option>
-            <option value="awaiting">Awaiting records</option>
-            <option value="review">Needs review</option>
-            <option value="ready">Ready for approval</option>
-            <option value="approved">Approved</option>
-          </select>
-        </label>
-        <Button
-          variant="secondary"
-          onClick={() =>
-            change({ q: "", coach: "", programme: "", date: "", group: "" })
-          }
-        >
-          Clear filters
-        </Button>
-      </div>
-      <section className="card stack">
-        <div className="row between wrap">
-          <h2>{sheet === "deployment" ? "Approval" : "Attendance review"}</h2>
-          <Badge>{approved ? "Approved" : "Draft"}</Badge>
-        </div>
-        <div className="table-scroll report-table-scroll">
-          <table className="report-work-table">
-            <thead>
-              <tr>
-                <th>S/N</th>
-                <th>Coach</th>
-                <th>Programme / date</th>
-                {sheet === "deployment" ? (
-                  <>
-                    <th>Deployed slots</th>
-                    <th>Accepted worked slots</th>
-                    <th>Hours difference</th>
-                  </>
-                ) : (
-                  <>
-                    <th>HC hours</th>
-                    <th>AC hours</th>
-                  </>
-                )}
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered
-                .slice((current - 1) * size, current * size)
-                .map((r, i) => (
-                  <tr key={r.id}>
-                    <td>{(current - 1) * size + i + 1}</td>
-                    <td>{r.coach}</td>
-                    <td>
-                      {r.programme}
-                      <small className="block muted">
-                        {format(parseISO(r.date), "d MMM yyyy")}
-                      </small>
-                    </td>
-                    {sheet === "deployment" ? (
-                      <>
-                        <td>
-                          {slotText(r.assigned)}
-                          <small className="block muted">
-                            {hours(r.assigned)} h deployed
-                          </small>
-                        </td>
-                        <td>
-                          {!completed.some((c) => c.id === r.id) ? (
-                            "Upcoming"
-                          ) : r.final === undefined ? (
-                            "Awaiting review"
-                          ) : (
-                            <>
-                              {slotText(r.final)}
-                              <small className="block muted">
-                                {hours(r.final)} h accepted
-                              </small>
-                            </>
-                          )}
-                        </td>
-                        <td>
-                          {!completed.some((c) => c.id === r.id) ||
-                          r.final === undefined ? (
-                            "Not available yet"
-                          ) : (
-                            <span
-                              className={
-                                !sameSlots(r.assigned, r.final)
-                                  ? "report-deployment-difference"
-                                  : ""
-                              }
-                            >
-                              <small className="block">
-                                {sameSlots(r.assigned, r.final)
-                                  ? "Matches deployment"
-                                  : hourDifference(r) + "Timeslots differ"}
-                              </small>
-                            </span>
-                          )}
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td>
-                          {r.head === undefined
-                            ? "Not submitted"
-                            : `${hours(r.head)} h`}
-                        </td>
-                        <td>
-                          {r.assistant === undefined
-                            ? "Not submitted"
-                            : `${hours(r.assistant)} h`}
-                        </td>
-                      </>
-                    )}
-                    <td>
-                      <span
-                        className={`report-status report-status-${reviewGroup(r, approved)}`}
-                      >
-                        {sheet === "deployment" &&
-                        !completed.some((c) => c.id === r.id)
-                          ? "Upcoming"
-                          : reviewStatus(r, approved)}
-                      </span>
-                    </td>
-                    <td>
-                      <Button variant="secondary" onClick={() => open(r)}>
-                        {completed.some((c) => c.id === r.id) &&
-                        reviewGroup(r, approved) === "review"
-                          ? "Resolve"
-                          : completed.some((c) => c.id === r.id) &&
-                              reviewGroup(r, approved) === "awaiting"
-                            ? "View missing records"
-                            : "View details"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-        {!filtered.length && (
-          <div className="empty">
-            No records match this view. Change the month or clear your filters.
-          </div>
-        )}
-        <div className="row between wrap">
-          <p>
-            Showing {filtered.length ? (current - 1) * size + 1 : 0}–
-            {Math.min(current * size, filtered.length)} of {filtered.length}{" "}
-            records
-          </p>
-          <div className="row wrap">
-            <select
-              aria-label="Rows per page"
-              value={size}
-              onChange={(e) => change({ size: e.target.value })}
-            >
-              {[25, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n} rows per page
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="secondary"
-              disabled={current === 1}
-              onClick={() => change({ page: String(current - 1) })}
-            >
-              Previous
-            </Button>
-            <span>
-              {current} / {pages}
-            </span>
-            <Button
-              variant="secondary"
-              disabled={current === pages}
-              onClick={() => change({ page: String(current + 1) })}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-        <ExportActions
-          rows={filtered}
-          allRows={base}
-          title={`${sheet === "deployment" ? "deployment-attendance" : sheet}-${month}`}
-          final={approved}
-          completedIds={completed.map((r) => r.id)}
-        />
-      </section>
       {detail && !row && (
         <Modal title="Record unavailable" onClose={() => setDetail(null)}>
           <p>
@@ -819,10 +749,9 @@ export function Reports() {
           </p>
           <p>
             <strong>Coach explanation: </strong>
-            {state.submissions
-              .filter((s) => s.coachId === row.coachId && s.month === month)
-              .at(-1)?.records[row.id]?.explanation ||
-              "No explanation submitted."}
+            {(assignment && session
+              ? submittedRecord(state, assignment, session)?.explanation
+              : "") || "No explanation given."}
           </p>
           <p>
             <strong>Deployment: </strong>
@@ -851,10 +780,24 @@ export function Reports() {
               This record changed while open. Close and reopen it before saving.
             </p>
           )}
+          {row.partial && (
+            <div className="notice warning">
+              <strong>Partial session reported by Assistant Coach</strong>
+              <p>Reason: {row.partialReason || "None given"}</p>
+              <p>
+                Head Coach:{" "}
+                {row.partialPending
+                  ? "awaiting confirmation"
+                  : `${row.partialReview?.decision} on ${row.partialReview?.at.slice(0, 10)}`}
+              </p>
+            </div>
+          )}
           {reviewGroup(row, approved) === "awaiting" && (
             <div className="notice info">
               <strong>Awaiting records</strong>
               <p>
+                {row.partialPending &&
+                  "Assistant Coach reported a partial session. Head Coach must confirm or dispute it. "}
                 {row.head === undefined && "Head Coach must save attendance. "}
                 {row.assistant === undefined &&
                   "Assistant Coach must submit the monthly timesheet. "}

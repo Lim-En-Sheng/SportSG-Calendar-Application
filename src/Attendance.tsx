@@ -1,9 +1,16 @@
-import { isCurrentHeadCoach } from "./headCoaches";
 import { useUnsavedChanges } from "./unsavedChanges";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Button, Heading, Modal, SessionInfo, SlotsEditor } from "./components";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  Badge,
+  Button,
+  Heading,
+  Modal,
+  SessionInfo,
+  SlotsEditor,
+} from "./components";
 import { useStore } from "./store";
+import { ConfirmOwnAttendance } from "./OwnAttendance";
 import {
   assignmentBlocks,
   blocks,
@@ -11,12 +18,19 @@ import {
   slotKey,
   validateSlots,
   hasCrossProgrammeOverlap,
+  partialPending,
+  slotText,
+  submittedRecord,
+  attendanceDone,
+  sessionConfirmed,
+  stampConfirmed,
 } from "./model";
 import type { Mark, Slot } from "./model";
 
 export function Attendance() {
   const { sessionId } = useParams();
-  const { state, commit, now, userName } = useStore();
+  const navigate = useNavigate();
+  const { state, commit, now, manages, owns } = useStore();
   const session = state.sessions.find((s) => s.id === sessionId);
   const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
   const [notes, setNotes] = useState(() => {
@@ -40,11 +54,7 @@ export function Attendance() {
   const unsaved = useUnsavedChanges(
     Object.keys(marks).length > 0 || notesChanged,
   );
-  if (
-    !session ||
-    session.cancelled ||
-    !isCurrentHeadCoach(session.headCoachName, userName)
-  )
+  if (!session || session.cancelled || !manages(session))
     return (
       <div className="card empty">
         Session not found. <Link to="/calendar">Back to calendar</Link>
@@ -55,6 +65,11 @@ export function Attendance() {
   );
   const started = `${session.date}T${session.start}` <= now;
   const dirty = Object.keys(marks).length > 0 || notesChanged;
+  // The Attendance page, on this session's week.
+  // Started sessions sit under To confirm until everything is recorded, then Completed.
+  const attendancePage = (done: boolean) =>
+    `/sessions?week=${session.date}` +
+    (!started ? "" : done ? "&tab=Completed" : "&tab=To+confirm");
   const openAdd = () => {
     setSlots([{ start: session.start, end: blocks(session)[0].end }]);
     setError("");
@@ -68,31 +83,163 @@ export function Attendance() {
     setAdd(true);
   };
   async function save() {
+    let done = false;
     if (
       !(await commit("Attendance saved", session!.title, (s) => {
         for (const a of assigned)
           s.attendance[a.id] = {
+            ...s.attendance[a.id],
             marks: marks[a.id] ?? s.attendance[a.id]?.marks ?? {},
             notes: notesChanged ? notes : (s.attendance[a.id]?.notes ?? ""),
             savedAt: new Date().toISOString(),
           };
+        // Only the head coach in charge holds the stamp (on their own record).
+        if (owns(session!))
+          stampConfirmed(s, session!, new Date().toISOString());
+        done = sessionConfirmed(s, session!.id) || attendanceDone(s, session!);
       }))
     )
       return;
     unsaved.saved();
     setMarks({});
     setNotesChanged(false);
+    navigate(attendancePage(done));
+  }
+  // A block's mark: unsaved change first, then saved attendance.
+  const markOf = (id: string, key: string): Mark =>
+    marks[id]?.[key] ?? state.attendance[id]?.marks[key] ?? "Not marked";
+  const keysWith = (mark: Mark) =>
+    assigned.flatMap((a) =>
+      assignmentBlocks(a, session)
+        .map(slotKey)
+        .filter((key) => markOf(a.id, key) === mark)
+        .map((key) => [a.id, key] as const),
+    );
+  // Hours not yet Present (unmarked or Absent), and hours with any mark.
+  const notPresent = [...keysWith("Not marked"), ...keysWith("Absent")];
+  const marked = [...keysWith("Present"), ...keysWith("Absent")];
+  // Set the given blocks to one mark.
+  const setAll = (blocks: (readonly [string, string])[], mark: Mark) => {
+    const next = { ...marks };
+    for (const [id, key] of blocks)
+      next[id] = {
+        ...(state.attendance[id]?.marks ?? {}),
+        ...next[id],
+        [key]: mark,
+      };
+    setMarks(next);
+  };
+  const partials = assigned.filter((a) => partialPending(state, a, session));
+  async function reviewPartial(
+    assignmentId: string,
+    decision: "Confirmed" | "Disputed",
+  ) {
+    const a = assigned.find((x) => x.id === assignmentId)!;
+    const record = submittedRecord(state, a, session!)!;
+    const coachName = state.coaches.find((c) => c.id === a.coachId)?.name;
+    await commit(
+      decision === "Confirmed"
+        ? "Partial session confirmed"
+        : "Partial session disputed",
+      `${coachName}: ${slotText(record.slots)}`,
+      (s) => {
+        const previous = s.attendance[a.id];
+        const worked = (part: Slot) =>
+          record.slots.some((w) => w.start <= part.start && w.end >= part.end);
+        s.attendance[a.id] = {
+          notes: previous?.notes ?? "",
+          // Confirming makes HC attendance match the coach's partial hours.
+          marks:
+            decision === "Confirmed"
+              ? Object.fromEntries(
+                  assignmentBlocks(a, session!).map((part) => [
+                    slotKey(part),
+                    (worked(part) ? "Present" : "Absent") as Mark,
+                  ]),
+                )
+              : (previous?.marks ?? {}),
+          savedAt:
+            decision === "Confirmed" || !previous
+              ? new Date().toISOString()
+              : previous.savedAt,
+          partialReview: {
+            slots: structuredClone(record.slots),
+            decision,
+            at: new Date().toISOString(),
+          },
+        };
+      },
+    );
   }
   return (
     <>
-      <Link className="text-link" to="/calendar">
-        Back to calendar
+      <Link
+        className="text-link"
+        to={attendancePage(
+          sessionConfirmed(state, session.id) || attendanceDone(state, session),
+        )}
+      >
+        Back to attendance
       </Link>
       <Heading
         title="Take coach attendance"
         subtitle="Record attendance for each assigned hour, and add any last-minute cover."
       />
       <SessionInfo session={session} />
+      <ConfirmOwnAttendance session={session} />
+      {partials.length > 0 && (
+        <section
+          className="notice warning stack"
+          aria-label="Partial sessions to confirm"
+        >
+          <h2>
+            Partial sessions to confirm <Badge>{partials.length}</Badge>
+          </h2>
+          <p>
+            These coaches say they worked only part of this session. Check
+            carefully before confirming. Confirming updates your attendance to
+            match; disputing sends it to Admin to decide.
+          </p>
+          {dirty && (
+            <p className="small">
+              Save or cancel your attendance changes below first.
+            </p>
+          )}
+          {partials.map((a) => {
+            const record = submittedRecord(state, a, session)!;
+            const coachName = state.coaches.find(
+              (c) => c.id === a.coachId,
+            )?.name;
+            return (
+              <div className="card stack" key={a.id}>
+                <strong>{coachName}</strong>
+                <p>
+                  Claims {slotText(record.slots)} · {hours(record.slots)} h of{" "}
+                  {hours(assignmentBlocks(a, session))} h assigned
+                </p>
+                <p>
+                  <strong>Reason:</strong> {record.explanation}
+                </p>
+                <div className="actions">
+                  <Button
+                    variant="secondary"
+                    disabled={dirty}
+                    onClick={() => void reviewPartial(a.id, "Disputed")}
+                  >
+                    Dispute (send to Admin)
+                  </Button>
+                  <Button
+                    disabled={dirty}
+                    onClick={() => void reviewPartial(a.id, "Confirmed")}
+                  >
+                    Confirm partial session
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
       {!started && (
         <div className="notice info">
           Attendance opens when this session starts.
@@ -101,9 +248,30 @@ export function Attendance() {
       <section className="card stack" ref={unsaved.ref}>
         <div className="row between">
           <h2>Attendance by hour</h2>
-          <Button disabled={!started} onClick={openAdd}>
-            Add coach
-          </Button>
+          <div className="actions">
+            {/* Mark all present overrides every hour, Absent included; Unmark all clears every mark. */}
+            {marked.length > 0 && (
+              <Button
+                variant="secondary"
+                disabled={!started}
+                onClick={() => setAll(marked, "Not marked")}
+              >
+                Unmark all
+              </Button>
+            )}
+            {(notPresent.length > 0 || !marked.length) && (
+              <Button
+                variant="secondary"
+                disabled={!started || !notPresent.length}
+                onClick={() => setAll(notPresent, "Present")}
+              >
+                Mark all present
+              </Button>
+            )}
+            <Button disabled={!started} onClick={openAdd}>
+              Add coach
+            </Button>
+          </div>
         </div>
         <p className="muted">
           Mark only the time blocks assigned to each coach. Not assigned and Not
@@ -287,6 +455,7 @@ export function Attendance() {
                     if (!existing) s.assignments.push(a);
                     const added = assignmentBlocks({ ...a, slots }, session);
                     s.attendance[id] = {
+                      ...s.attendance[id],
                       marks: {
                         ...s.attendance[id]?.marks,
                         ...Object.fromEntries(

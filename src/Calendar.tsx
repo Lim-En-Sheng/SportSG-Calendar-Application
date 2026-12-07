@@ -1,12 +1,14 @@
 import { MonthNavigation } from "./MonthNavigation";
+import { GenerateTimesheet } from "./TimesheetExport";
 import { ChangeRequestTimeline } from "./ChangeRequestTimeline";
 import { AttentionList } from "./AttentionList";
 import { SessionStatus } from "./SessionStatus";
 import { AssignmentEditor } from "./AssignmentEditor";
+import { ConfirmOwnAttendance } from "./OwnAttendance";
+import { ConfirmHours } from "./ConfirmHours";
 import { SessionDetails } from "./SessionDetails";
-import { isCurrentHeadCoach } from "./headCoaches";
 import { SessionTimeline } from "./SessionTimeline";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   addDays,
   addWeeks,
@@ -20,13 +22,34 @@ import {
   isSameDay,
 } from "date-fns";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Badge, Button, Heading, Modal, SessionInfo } from "./components";
+import {
+  Badge,
+  Button,
+  Heading,
+  Modal,
+  ProgrammeLegend,
+  SessionInfo,
+} from "./components";
 import { useStore } from "./store";
-import { blocks, slotText, assignmentBlocks } from "./model";
+import {
+  blocks,
+  slotText,
+  assignmentBlocks,
+  programmeClass,
+  isAvailable,
+  attendanceDone,
+  sessionConfirmed,
+  canVerify,
+  headCoachRecord,
+  headCoachWorked,
+  hours,
+  reportRows,
+  submittedRecord,
+} from "./model";
 import type { Session, Slot } from "./model";
 
 export function Calendar() {
-  const { state, role, coachId, commit, now, userName } = useStore();
+  const { state, role, coachId, now, owns } = useStore();
   const [calendarParams] = useSearchParams();
   const requestedDate = calendarParams.get("date");
   const initialDate =
@@ -35,7 +58,19 @@ export function Calendar() {
     !Number.isNaN(Date.parse(requestedDate))
       ? requestedDate
       : now.slice(0, 10);
-  const activeSessions = state.sessions.filter((s) => !s.cancelled);
+  const assistant = role === "Assistant Coach";
+  const head = role === "Head Coach";
+  const isAssigned = (id: string) =>
+    state.assignments.some(
+      (a) => !a.cancelled && a.coachId === coachId && a.sessionId === id,
+    );
+  // Assistant Coaches only see programmes they are confirmed for; they browse
+  // and apply for all other programmes from the Programmes page.
+  // Head Coaches only see programmes they are in charge of; the Programmes page lists the rest.
+  const activeSessions = state.sessions.filter(
+    (s) =>
+      !s.cancelled && (!assistant || isAssigned(s.id)) && (!head || owns(s)),
+  );
   const navigate = useNavigate();
   const [viewSession, setViewSession] = useState<Session | null>(null);
   const [viewRequest, setViewRequest] = useState<string | null>(null);
@@ -64,27 +99,9 @@ export function Calendar() {
   const available = (state.availability[coachId] ?? []).filter((date) =>
     activeSessions.some(
       (session) =>
-        session.date === date &&
-        (state.availabilitySlots?.[coachId]?.[session.id]?.length ?? 0) > 0,
+        session.date === date && isAvailable(state, coachId, session),
     ),
   );
-  const assistant = role === "Assistant Coach";
-  const head = role === "Head Coach";
-  const isAssigned = (id: string) =>
-    state.assignments.some(
-      (a) => !a.cancelled && a.coachId === coachId && a.sessionId === id,
-    );
-  function openPastSession(session: Session) {
-    if (session.date + "T" + session.end > now) return false;
-    const assigned = assistant
-      ? isAssigned(session.id)
-      : head && isCurrentHeadCoach(session.headCoachName, userName);
-    navigate(
-      (assigned ? "/sessions?tab=Completed&session=" : "/programmes?session=") +
-        encodeURIComponent(session.id),
-    );
-    return true;
-  }
   const hasAssignment = (date: string) =>
     state.assignments.some(
       (a) =>
@@ -134,7 +151,7 @@ export function Calendar() {
         );
       }
       if (head) {
-        return isCurrentHeadCoach(s.headCoachName, userName);
+        return owns(s);
       }
       return true; // Admin sees all
     })
@@ -144,8 +161,6 @@ export function Calendar() {
   const nextUpcomingSession = upcomingSessions[0] || null;
   const isTodaySelected = selected === todayStr;
   function choose(date: string) {
-    const daySessions = activeSessions.filter((s) => s.date === date);
-    if (daySessions.length === 1 && openPastSession(daySessions[0])) return;
     if (!activeSessions.some((s) => s.date === date)) return;
     browseDate(date);
   }
@@ -172,14 +187,14 @@ export function Calendar() {
       <Heading
         title={
           assistant
-            ? "Set your monthly availability"
+            ? "My confirmed sessions"
             : head
               ? "Deploy your coaching team"
               : "Programme calendar"
         }
         subtitle={
           assistant
-            ? "Basketball Academy · Mark the days you can coach"
+            ? "Basketball Academy · Sessions you are deployed for. Submit availability from Programmes."
             : head
               ? "Basketball Academy · Assign available coaches and review change requests."
               : "Basketball Academy · View sessions and manage your programmes."
@@ -234,7 +249,7 @@ export function Calendar() {
                   role="tab"
                   aria-selected={isSelected}
                   aria-label={format(day, "EEEE, d MMMM yyyy")}
-                  className={`week-day-button ${isSelected ? "selected" : ""} ${isToday ? "today" : ""} ${events.length ? "has-events" : ""} ${key < now.slice(0, 10) ? "past" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending" : assistant && hasAssignment(key) ? "assigned" : assistant && available.includes(key) && !requestForDate(key, "Approved") ? "pending" : ""}`}
+                  className={`week-day-button ${isSelected ? "selected" : ""} ${isToday ? "today" : ""} ${events.length ? "has-events" : ""} ${key < now.slice(0, 10) ? "past" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending" : ""}`}
                   onClick={() => choose(key)}
                   disabled={!events.length}
                 >
@@ -256,10 +271,10 @@ export function Calendar() {
                 .map((s) => (
                   <button
                     key={s.id}
-                    className="week-session-link"
+                    className={`week-session-link ${programmeClass(s)}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!openPastSession(s)) setViewSession(s);
+                      setViewSession(s);
                     }}
                   >
                     {s.title}
@@ -268,24 +283,23 @@ export function Calendar() {
             </div>
           )}
           <div className="week-legend">
-            {[
-              ["pending", "Pending"],
-              ["change", "Change req."],
-              ["assigned", "Assigned"],
-            ].map(([file, title]) => (
-              <span key={file} className="legend-item">
-                <i
-                  className={`legend-swatch legend-${file}`}
-                  aria-hidden="true"
-                />
-                {title}
+            <ProgrammeLegend />
+            {assistant && (
+              <span className="legend-item">
+                <i className="legend-swatch legend-change" aria-hidden="true" />
+                Change req.
               </span>
-            ))}
+            )}
           </div>
           <p className="muted small week-hint">
-            {assistant
-              ? "Select a date to view sessions, then use Add availability."
-              : "Tap a date to view sessions."}
+            {assistant ? (
+              <>
+                Your confirmed sessions. Browse{" "}
+                <Link to="/programmes">Programmes</Link> to submit availability.
+              </>
+            ) : (
+              "Tap a date to view sessions."
+            )}
           </p>
         </section>
 
@@ -323,7 +337,7 @@ export function Calendar() {
                         ? available.includes(key) || hasAssignment(key)
                         : selected === key
                     }
-                    className={`day ${key < now.slice(0, 10) ? "past" : ""} ${!isSameMonth(day, month) ? "outside" : ""} ${selected === key ? "selected" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending-date" : assistant && hasAssignment(key) ? "assigned-date" : assistant && available.includes(key) && !requestForDate(key, "Approved") ? "pending-date" : ""}`}
+                    className={`day ${key < now.slice(0, 10) ? "past" : ""} ${!isSameMonth(day, month) ? "outside" : ""} ${selected === key ? "selected" : ""} ${assistant && requestForDate(key, "Pending") ? "change-pending-date" : ""}`}
                     onDoubleClick={() => {
                       if (events.length)
                         navigate(
@@ -342,12 +356,12 @@ export function Calendar() {
                   <div className="calendar-event-links">
                     {events.map((s) => (
                       <button
-                        className="day-event"
+                        className={`day-event ${programmeClass(s)}`}
                         title={s.title}
                         key={s.id}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (!openPastSession(s)) setViewSession(s);
+                          setViewSession(s);
                         }}
                         onDoubleClick={(e) => e.stopPropagation()}
                       >
@@ -360,25 +374,25 @@ export function Calendar() {
             })}
           </div>
           <div className="legend">
-            {[
-              ["pending", "Pending deployment"],
-              ["change", "Pending change"],
-              ["assigned", "Assigned session"],
-            ].map(([file, title]) => (
-              <span key={file}>
-                <i
-                  className={`legend-swatch legend-${file}`}
-                  aria-hidden="true"
-                />
-                {title}
+            <ProgrammeLegend />
+            {assistant && (
+              <span>
+                <i className="legend-swatch legend-change" aria-hidden="true" />
+                Pending change
               </span>
-            ))}
+            )}
           </div>
           <p className="muted small">
             <br></br>
-            {assistant
-              ? "Click on a date to submit availability."
-              : "Select a programme date to assign coaches."}
+            {assistant ? (
+              <>
+                Showing your confirmed sessions. Browse{" "}
+                <Link to="/programmes">Programmes</Link> to see all programmes
+                and submit availability.
+              </>
+            ) : (
+              "Select a programme date to assign coaches."
+            )}
           </p>
         </section>
         <aside className="card daily-panel">
@@ -608,9 +622,7 @@ export function Calendar() {
                     setViewSession(null);
                   }}
                 >
-                  {available.includes(viewSession.date) &&
-                  (state.availabilitySlots?.[coachId]?.[viewSession.id]
-                    ?.length ?? 0) > 0
+                  {isAvailable(state, coachId, viewSession)
                     ? "Update availability"
                     : "Add availability"}
                 </Button>
@@ -626,47 +638,10 @@ export function Calendar() {
         />
       )}
       {availabilityDate && (
-        <AvailabilitySlots
+        <AvailabilityDialog
           date={availabilityDate}
           sessions={availabilitySessions}
-          value={state.availabilitySlots?.[coachId] ?? {}}
-          available={available.includes(availabilityDate)}
           onClose={() => setAvailabilityDate(null)}
-          onSave={async (choices) => {
-            const saved = await commit(
-              available.includes(availabilityDate)
-                ? "Availability updated"
-                : "Availability submitted",
-              availabilityDate,
-              (s) => {
-                s.availabilitySlots ??= {};
-                s.availabilitySlots[coachId] ??= {};
-                Object.assign(s.availabilitySlots[coachId], choices);
-                const any = s.sessions.some(
-                  (p) =>
-                    p.date === availabilityDate &&
-                    (s.availabilitySlots?.[coachId]?.[p.id]?.length ?? 0) > 0,
-                );
-                s.availability[coachId] = [
-                  ...new Set([
-                    ...(s.availability[coachId] ?? []).filter(
-                      (d) => d !== availabilityDate,
-                    ),
-                    ...(any ? [availabilityDate] : []),
-                  ]),
-                ];
-                const key = availabilityDate.slice(0, 7);
-                s.availabilitySubmissions ??= {};
-                s.availabilitySubmissions[coachId] ??= {};
-                if (s.availability[coachId].some((d) => d.startsWith(key)))
-                  s.availabilitySubmissions[coachId][key] = {
-                    submittedAt: new Date().toISOString(),
-                  };
-                else delete s.availabilitySubmissions[coachId][key];
-              },
-            );
-            if (saved) setAvailabilityDate(null);
-          }}
         />
       )}
     </>
@@ -675,7 +650,7 @@ export function Calendar() {
 
 function SessionCard({ session, role }: { session: Session; role: string }) {
   const [editingAssignments, setEditingAssignments] = useState(false);
-  const { state, userName } = useStore();
+  const { state, manages } = useStore();
   const assignment = state.assignments.find(
     (a) => a.sessionId === session.id && !a.cancelled,
   );
@@ -684,7 +659,7 @@ function SessionCard({ session, role }: { session: Session; role: string }) {
     : null;
 
   return (
-    <section className="card session-card">
+    <section className={`card session-card ${programmeClass(session)}`}>
       <div className="session-card-header">
         <h3>{session.title}</h3>
         <SessionStatus session={session} />
@@ -699,16 +674,15 @@ function SessionCard({ session, role }: { session: Session; role: string }) {
           <span className="coach-name">{coach?.name || "Not assigned"}</span>
         </div>
       )}
-      {role === "Head Coach" &&
-        isCurrentHeadCoach(session.headCoachName, userName) && (
-          <Button
-            variant="secondary"
-            className="session-card-action"
-            onClick={() => setEditingAssignments(true)}
-          >
-            Update assignments
-          </Button>
-        )}
+      {role === "Head Coach" && manages(session) && (
+        <Button
+          variant="secondary"
+          className="session-card-action"
+          onClick={() => setEditingAssignments(true)}
+        >
+          Update assignments
+        </Button>
+      )}
       {editingAssignments && (
         <Modal
           title="Update assignments"
@@ -729,19 +703,20 @@ function SessionCard({ session, role }: { session: Session; role: string }) {
           Take attendance
         </Link>
       )}
+      <ConfirmOwnAttendance session={session} />
     </section>
   );
 }
 
 function ChangeQueue() {
-  const { state, userName } = useStore();
+  const { state, manages } = useStore();
   const [review, setReview] = useState<string | null>(null);
   const pending = state.requests.filter(
     (r) =>
       r.status === "Pending" &&
       state.sessions.some(
         (s) =>
-          isCurrentHeadCoach(s.headCoachName, userName) &&
+          manages(s) &&
           state.assignments.some(
             (a) => a.id === r.assignmentId && a.sessionId === s.id,
           ),
@@ -857,6 +832,68 @@ function RequestReview({
   );
 }
 
+/** Hour picker that saves the signed-in Assistant Coach's availability. */
+export function AvailabilityDialog({
+  date,
+  sessions,
+  onClose,
+}: {
+  date: string;
+  sessions: Session[];
+  onClose: () => void;
+}) {
+  const { state, coachId, commit } = useStore();
+  const available = (state.availability[coachId] ?? []).some(
+    (d) =>
+      d === date &&
+      state.sessions.some(
+        (s) =>
+          !s.cancelled &&
+          s.date === d &&
+          (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 0) > 0,
+      ),
+  );
+  return (
+    <AvailabilitySlots
+      date={date}
+      sessions={sessions}
+      value={state.availabilitySlots?.[coachId] ?? {}}
+      available={available}
+      onClose={onClose}
+      onSave={async (choices) => {
+        const saved = await commit(
+          available ? "Availability updated" : "Availability submitted",
+          date,
+          (s) => {
+            s.availabilitySlots ??= {};
+            s.availabilitySlots[coachId] ??= {};
+            Object.assign(s.availabilitySlots[coachId], choices);
+            const any = s.sessions.some(
+              (p) =>
+                p.date === date &&
+                (s.availabilitySlots?.[coachId]?.[p.id]?.length ?? 0) > 0,
+            );
+            s.availability[coachId] = [
+              ...new Set([
+                ...(s.availability[coachId] ?? []).filter((d) => d !== date),
+                ...(any ? [date] : []),
+              ]),
+            ];
+            const key = date.slice(0, 7);
+            s.availabilitySubmissions ??= {};
+            s.availabilitySubmissions[coachId] ??= {};
+            if (s.availability[coachId].some((d) => d.startsWith(key)))
+              s.availabilitySubmissions[coachId][key] = {
+                submittedAt: new Date().toISOString(),
+              };
+            else delete s.availabilitySubmissions[coachId][key];
+          },
+        );
+        if (saved) onClose();
+      }}
+    />
+  );
+}
 function AvailabilitySlots({
   date,
   sessions,
@@ -939,27 +976,56 @@ function AvailabilitySlots({
 }
 
 export function Sessions() {
-  const { state, role, coachId, now, commit, userName } = useStore();
+  const { state, role, coachId, now, commit, owns } = useStore();
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState(() =>
-    params.get("tab") === "Completed" ? "Completed" : "Assigned",
+  // The open tab lives in the URL, so links (e.g. attention tasks) can open it.
+  // Older links to the Timesheet tab open To confirm.
+  const rawTab =
+    params.get("tab") === "Timesheet" ? "To confirm" : params.get("tab");
+  const tab = [
+    "To confirm",
+    "Completed",
+    "Cancelled sessions",
+    "Pending",
+  ].includes(rawTab ?? "")
+    ? rawTab!
+    : "Assigned";
+  // An Assistant Coach confirming hours: ?assignment=<id>, optionally &start=full|partial.
+  const confirming = params.get("assignment");
+  const confirmingSession = state.sessions.find(
+    (s) =>
+      s.id === state.assignments.find((a) => a.id === confirming)?.sessionId,
   );
+  const confirmStart = params.get("start");
+  const tabParam: Record<string, string> = tab === "Assigned" ? {} : { tab };
   const linkedDate = params.get("date"),
     linkedSession = params.get("session");
   const linkedProgramme = state.sessions.find((s) => s.id === linkedSession);
-  const requestedMonth = (
+  // The page shows one month, its sessions grouped into Monday-to-Sunday weeks.
+  // A linked session or date (or an older ?week= link) opens its month.
+  const requestedDay =
     linkedProgramme?.date ??
     linkedDate ??
-    params.get("month") ??
-    now
-  ).slice(0, 7);
-  const sessionMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
+    confirmingSession?.date ??
+    params.get("week") ??
+    "";
+  const requestedMonth = params.get("month") ?? "";
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
     ? requestedMonth
-    : now.slice(0, 7);
+    : /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) &&
+        !Number.isNaN(Date.parse(requestedDay))
+      ? requestedDay.slice(0, 7)
+      : now.slice(0, 7);
+  const thisMonth = now.slice(0, 7);
+  const mondayOf = (day: string) =>
+    format(startOfWeek(parseISO(day), { weekStartsOn: 1 }), "yyyy-MM-dd");
+  const weekLabel = (day: string) => {
+    const monday = parseISO(mondayOf(day));
+    return `Week of ${format(monday, "d MMM")} – ${format(addDays(monday, 6), "d MMM")}`;
+  };
   const isPending = (s: Session) =>
     !!state.availabilitySubmissions?.[coachId]?.[s.date.slice(0, 7)] &&
-    !!state.availability[coachId]?.includes(s.date) &&
-    (state.availabilitySlots?.[coachId]?.[s.id]?.length ?? 0) > 0;
+    isAvailable(state, coachId, s);
   const [request, setRequest] = useState<string | null>(null);
   const [detail, setDetail] = useState<Session | null>(null);
   const [reason, setReason] = useState("");
@@ -970,9 +1036,7 @@ export function Sessions() {
   );
   const mine =
     role === "Head Coach"
-      ? state.sessions.filter((s) =>
-          isCurrentHeadCoach(s.headCoachName, userName),
-        )
+      ? state.sessions.filter((s) => owns(s))
       : state.sessions.filter(
           (s) =>
             state.assignments.some(
@@ -989,8 +1053,7 @@ export function Sessions() {
       .flatMap((a) => a.slots)
       .sort((a, b) => a.start.localeCompare(b.start));
   const hasActiveAssignment = (session: Session) =>
-    (role === "Head Coach" &&
-      isCurrentHeadCoach(session.headCoachName, userName)) ||
+    (role === "Head Coach" && owns(session)) ||
     state.assignments.some(
       (a) =>
         a.sessionId === session.id &&
@@ -1004,8 +1067,26 @@ export function Sessions() {
         a.cancelled &&
         (role === "Head Coach" || a.coachId === coachId),
     );
+  // Assistant Coach: their assignment at a session, and the hours they confirmed for it.
+  const myAssignment = (s: Session) => myActiveAssignments(s)[0];
+  const myHours = (s: Session) => {
+    const a = myAssignment(s);
+    return a ? submittedRecord(state, a, s) : undefined;
+  };
+  const ended = (s: Session) => s.date + "T" + s.end <= now;
+  const rows = reportRows(state);
+  // Where an Assistant Coach's confirmed hours stand against the Head Coach's record.
+  const hoursStatus = (s: Session) => {
+    const r = rows.find((x) => x.id === myAssignment(s)?.id);
+    if (!r) return "";
+    if (r.partialPending) return "Partial · Head Coach to confirm";
+    if (r.head === undefined) return "Waiting for Head Coach";
+    if (r.resolved) return "Settled by Admin";
+    if (r.final) return "Matches Head Coach";
+    return "Admin reviewing";
+  };
   const visible = mine.filter((s) => {
-    if (!s.date.startsWith(sessionMonth)) return false;
+    if (!s.date.startsWith(month)) return false;
     if (linkedDate || linkedSession)
       return (
         (!linkedDate || s.date === linkedDate) &&
@@ -1022,57 +1103,138 @@ export function Sessions() {
         !hasCancelledAssignment(s) &&
         (role === "Assistant Coach"
           ? isPending(s)
-          : state.coaches.some(
-              (c) =>
-                state.availability[c.id]?.includes(s.date) &&
-                (state.availabilitySlots?.[c.id]?.[s.id]?.length ?? 0) > 0,
-            ))
+          : state.coaches.some((c) => isAvailable(state, c.id, s)))
       );
-    return (
-      hasActiveAssignment(s) &&
-      (tab === "Completed"
-        ? s.date + "T" + s.end <= now
-        : s.date + "T" + s.end > now)
-    );
+    if (!hasActiveAssignment(s)) return false;
+    // Head Coaches: a started session waits in To confirm until their own and every AC's attendance is recorded.
+    if (role === "Head Coach") {
+      const started = s.date + "T" + s.start <= now;
+      // Once confirmed, a session stays Completed even if something changes later.
+      const done = sessionConfirmed(state, s.id) || attendanceDone(state, s);
+      return tab === "To confirm"
+        ? started && !done
+        : tab === "Completed"
+          ? started && done
+          : !started;
+    }
+    // Assistant Coaches: a finished session waits in To confirm until they confirm their hours.
+    return tab === "To confirm"
+      ? ended(s) && !myHours(s)
+      : tab === "Completed"
+        ? ended(s) && !!myHours(s)
+        : !ended(s);
   });
+  // In date order, so sessions group under their week.
+  visible.sort(
+    (a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start),
+  );
+  const plural = (n: number, word: string) =>
+    `${n} ${word}${n === 1 ? "" : "s"}`;
+  const tabLabel = (t: string) => (t === "Assigned" ? "Upcoming" : t);
+  // This month at a glance: the timesheet in one line.
+  const monthSessions = mine.filter(
+    (s) => !s.cancelled && s.date.startsWith(month) && hasActiveAssignment(s),
+  );
+  const summary =
+    role === "Head Coach"
+      ? (() => {
+          const started = monthSessions.filter(
+            (s) => s.date + "T" + s.start <= now,
+          );
+          const recorded = started.filter((s) => headCoachRecord(state, s.id));
+          const paid = recorded.reduce(
+            (sum, s) => sum + hours(headCoachWorked(state, s)),
+            0,
+          );
+          return `${plural(started.length, "session")} so far · ${recorded.length} with your attendance recorded · ${paid} h attended`;
+        })()
+      : (() => {
+          const done = monthSessions.filter(ended);
+          const confirmed = done.filter((s) => myHours(s));
+          const paid = confirmed.reduce(
+            (sum, s) => sum + hours(myHours(s)!.slots),
+            0,
+          );
+          return `${plural(done.length, "session")} so far · ${confirmed.length} confirmed · ${paid} h`;
+        })();
+  const tabs = (
+    <div className="tabs">
+      {(role === "Head Coach"
+        ? ["Assigned", "To confirm", "Completed", "Cancelled sessions"]
+        : [
+            "Assigned",
+            "Pending",
+            "To confirm",
+            "Completed",
+            "Cancelled sessions",
+          ]
+      ).map((t) => (
+        <Button
+          variant={tab === t ? "primary" : "secondary"}
+          key={t}
+          onClick={() => {
+            setParams(t === "Assigned" ? { month } : { month, tab: t });
+          }}
+        >
+          {tabLabel(t)}
+        </Button>
+      ))}
+    </div>
+  );
+  const heading = (
+    <Heading
+      title="Attendance"
+      subtitle={
+        role === "Head Coach"
+          ? "Take attendance for your programmes and record your own. Your month's total is your timesheet."
+          : "Confirm the hours you worked after each session. Your month's total is your timesheet."
+      }
+      action={<GenerateTimesheet />}
+    />
+  );
+  // Head Coaches find their staffing to-dos under Assign coaches.
+  const todo = <AttentionList kind="attendance" />;
+  const openConfirm = (s: Session, start: "full" | "partial") =>
+    setParams({
+      month,
+      ...tabParam,
+      assignment: myAssignment(s)!.id,
+      start,
+    });
   return (
     <>
-      <Heading
-        title="My sessions"
-        subtitle="Manage upcoming sessions and revisit your coaching history."
-      />
-      <AttentionList />
+      {heading}
+      {todo}
       {(linkedDate || linkedSession) && (
         <Button
           variant="secondary"
-          onClick={() => setParams({ month: sessionMonth })}
+          onClick={() => setParams({ month, ...tabParam })}
         >
           Show all my sessions
         </Button>
       )}
       <MonthNavigation
-        month={sessionMonth}
-        onChange={(month) => setParams({ month })}
-        currentMonth={now.slice(0, 7)}
-        label="Session month navigation"
+        month={month}
+        onChange={(month) => setParams({ month, ...tabParam })}
+        currentMonth={thisMonth}
+        picker
       />
-      <div className="tabs">
-        {(role === "Head Coach"
-          ? ["Assigned", "Completed", "Cancelled sessions"]
-          : ["Assigned", "Pending", "Completed", "Cancelled sessions"]
-        ).map((t) => (
-          <Button
-            variant={tab === t ? "primary" : "secondary"}
-            key={t}
-            onClick={() => {
-              setParams({ month: sessionMonth });
-              setTab(t);
-            }}
-          >
-            {t}
-          </Button>
-        ))}
-      </div>
+      <p className="card month-total" role="status">
+        <strong>{format(parseISO(month + "-01"), "MMMM")}:</strong> {summary}
+      </p>
+      {tabs}
+      {confirming && (
+        <ConfirmHours
+          key={confirming}
+          assignmentId={confirming}
+          start={
+            confirmStart === "full" || confirmStart === "partial"
+              ? confirmStart
+              : undefined
+          }
+          onClose={() => setParams({ month, ...tabParam })}
+        />
+      )}
       <section className="stack">
         <h2>
           {linkedDate || linkedSession
@@ -1081,105 +1243,168 @@ export function Sessions() {
               ? "Cancelled sessions"
               : tab === "Pending"
                 ? "Pending sessions"
-                : tab === "Completed"
-                  ? "Completed sessions"
-                  : "My assigned sessions"}
+                : tab === "To confirm"
+                  ? "Sessions to confirm"
+                  : tab === "Completed"
+                    ? "Completed sessions"
+                    : role === "Head Coach"
+                      ? "Upcoming sessions"
+                      : "My assigned sessions"}
         </h2>
         {!visible.length && (
           <div className="card empty">
             {tab === "Cancelled sessions"
               ? "No cancelled sessions."
-              : `No ${tab.toLowerCase()} sessions.`}
+              : tab === "To confirm"
+                ? "Nothing to confirm this month."
+                : `No ${tabLabel(tab).toLowerCase()} sessions.`}
           </div>
         )}
-        {visible.map((s) => (
-          <div className="card session-row" key={s.id}>
-            <div className="date-block">
-              <small>{format(parseISO(s.date), "MMM")}</small>
-              <strong>{format(parseISO(s.date), "d")}</strong>
-            </div>
-            <div className="grow">
-              <h3>{s.title}</h3>
-              <SessionStatus session={s} />
-              <p>
-                {s.start}–{s.end} · {s.venue}
-              </p>
-              {role === "Assistant Coach" &&
-                myActiveAssignments(s).length > 0 && (
+        {visible.map((s, i) => (
+          <Fragment key={s.id}>
+            {(i === 0 ||
+              mondayOf(visible[i - 1].date) !== mondayOf(s.date)) && (
+              <h3 className="week-heading">{weekLabel(s.date)}</h3>
+            )}
+            <div className="card session-row">
+              <div className="date-block">
+                <small>{format(parseISO(s.date), "MMM")}</small>
+                <strong>{format(parseISO(s.date), "d")}</strong>
+              </div>
+              <div className="grow">
+                <h3>{s.title}</h3>
+                <SessionStatus session={s} />
+                <p>
+                  {s.start}–{s.end} · {s.venue}
+                </p>
+                {role === "Assistant Coach" &&
+                  myActiveAssignments(s).length > 0 && (
+                    <p className="assigned-timeslots">
+                      <strong>Your assigned timeslots:</strong>{" "}
+                      {slotText(myAssignedSlots(s))}
+                    </p>
+                  )}
+                {role === "Assistant Coach" && myHours(s) && (
                   <p className="assigned-timeslots">
-                    <strong>Your assigned timeslots:</strong>{" "}
-                    {slotText(myAssignedSlots(s))}
+                    <strong>
+                      You worked {hours(myHours(s)!.slots)} h
+                      {myHours(s)!.partial ? " (partial)" : ""}
+                    </strong>{" "}
+                    <Badge
+                      tone={
+                        hoursStatus(s) === "Admin reviewing" ? "warning" : ""
+                      }
+                    >
+                      {hoursStatus(s)}
+                    </Badge>
                   </p>
                 )}
-              {(s.cancelled ||
-                (hasCancelledAssignment(s) && !hasActiveAssignment(s))) && (
-                <p className="notice neutral">
-                  <strong>Reason:</strong>{" "}
-                  {s.cancelled
-                    ? "Cancelled session"
-                    : "Unassigned to the session"}
-                </p>
-              )}
-              <small>Head coach: {s.headCoachName || "Not assigned"}</small>
-            </div>
-            <Button onClick={() => setDetail(s)}>View details</Button>
-            {role === "Head Coach" ? (
-              !s.cancelled && (
-                <Link className="button secondary" to={`/attendance/${s.id}`}>
-                  Take attendance
-                </Link>
-              )
-            ) : (
-              <>
-                {tab === "Assigned" &&
-                  state.assignments.some(
-                    (a) =>
-                      !a.cancelled &&
-                      a.sessionId === s.id &&
-                      a.coachId === coachId,
-                  ) && (
+                {(s.cancelled ||
+                  (hasCancelledAssignment(s) && !hasActiveAssignment(s))) && (
+                  <p className="notice neutral">
+                    <strong>Reason:</strong>{" "}
+                    {s.cancelled
+                      ? "Cancelled session"
+                      : "Unassigned to the session"}
+                  </p>
+                )}
+                <small>Head coach: {s.headCoachName || "Not assigned"}</small>
+              </div>
+              <Button onClick={() => setDetail(s)}>View details</Button>
+              {role === "Head Coach" ? (
+                !s.cancelled && (
+                  <>
+                    <Link
+                      className="button secondary"
+                      to={`/attendance/${s.id}`}
+                    >
+                      Take attendance
+                    </Link>
+                    <ConfirmOwnAttendance session={s} />
+                  </>
+                )
+              ) : (
+                <>
+                  {myAssignment(s) &&
+                    ended(s) &&
+                    !myHours(s) &&
+                    canVerify(s, now, state) && (
+                      <>
+                        <Button onClick={() => openConfirm(s, "full")}>
+                          Worked full session
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() => openConfirm(s, "partial")}
+                        >
+                          Worked partial…
+                        </Button>
+                      </>
+                    )}
+                  {myHours(s) && canVerify(s, now, state) && (
                     <Button
                       variant="secondary"
-                      disabled={state.requests.some(
-                        (r) =>
-                          r.status === "Pending" &&
-                          r.assignmentId ===
-                            state.assignments.find(
-                              (a) =>
-                                !a.cancelled &&
-                                a.sessionId === s.id &&
-                                a.coachId === coachId,
-                            )?.id,
-                      )}
-                      onClick={() => {
-                        setRequest(
-                          state.assignments.find(
-                            (a) =>
-                              !a.cancelled &&
-                              a.sessionId === s.id &&
-                              a.coachId === coachId,
-                          )!.id,
-                        );
-                        setRequestedSlots(
-                          assignmentBlocks(
-                            state.assignments.find(
-                              (a) =>
-                                !a.cancelled &&
-                                a.sessionId === s.id &&
-                                a.coachId === coachId,
-                            )!,
-                            s,
-                          ),
-                        );
-                        setReason("");
-                      }}
+                      onClick={() =>
+                        setParams({
+                          month,
+                          ...tabParam,
+                          assignment: myAssignment(s)!.id,
+                        })
+                      }
                     >
-                      Request change
+                      Change hours
                     </Button>
                   )}
-              </>
-            )}
-          </div>
+                  {tab === "Assigned" &&
+                    state.assignments.some(
+                      (a) =>
+                        !a.cancelled &&
+                        a.sessionId === s.id &&
+                        a.coachId === coachId,
+                    ) && (
+                      <Button
+                        variant="secondary"
+                        disabled={state.requests.some(
+                          (r) =>
+                            r.status === "Pending" &&
+                            r.assignmentId ===
+                              state.assignments.find(
+                                (a) =>
+                                  !a.cancelled &&
+                                  a.sessionId === s.id &&
+                                  a.coachId === coachId,
+                              )?.id,
+                        )}
+                        onClick={() => {
+                          setRequest(
+                            state.assignments.find(
+                              (a) =>
+                                !a.cancelled &&
+                                a.sessionId === s.id &&
+                                a.coachId === coachId,
+                            )!.id,
+                          );
+                          setRequestedSlots(
+                            assignmentBlocks(
+                              state.assignments.find(
+                                (a) =>
+                                  !a.cancelled &&
+                                  a.sessionId === s.id &&
+                                  a.coachId === coachId,
+                              )!,
+                              s,
+                            ),
+                          );
+                          setReason("");
+                        }}
+                      >
+                        Request change
+                      </Button>
+                    )}
+                </>
+              )}
+            </div>
+          </Fragment>
         ))}
       </section>
       {request && (

@@ -18,6 +18,7 @@ export function SessionStatus({
     userName,
     showAssignmentCancellation,
   );
+  if (!label) return null;
   return (
     <span
       className={

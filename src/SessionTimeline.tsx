@@ -1,7 +1,7 @@
 import { SessionStatus } from "./SessionStatus";
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
-import { blocks, slotText } from "./model";
+import { blocks, coachRange, isAvailable, slotText } from "./model";
 import type { Session } from "./model";
 import { useStore } from "./store";
 import { AssignmentEditor } from "./AssignmentEditor";
@@ -106,9 +106,7 @@ export function SessionTimeline({
                       disabled={session.date < now.slice(0, 10)}
                       onClick={() => onAvailability(session)}
                     >
-                      {state.availability[coachId]?.includes(session.date) &&
-                      (state.availabilitySlots?.[coachId]?.[session.id]
-                        ?.length ?? 0) > 0
+                      {isAvailable(state, coachId, session)
                         ? "Update availability"
                         : "Add availability"}
                     </Button>
@@ -136,13 +134,10 @@ export function SessionTimeline({
                               a.cancelled,
                           )
                         ) &&
-                        state.availability[c.id]?.includes(session.date) &&
                         !!state.availabilitySubmissions?.[c.id]?.[
                           session.date.slice(0, 7)
                         ] &&
-                        (
-                          state.availabilitySlots?.[c.id]?.[session.id] ?? []
-                        ).includes(slot.start))),
+                        isAvailable(state, c.id, session, slot.start))),
                 );
                 return (
                   <Fragment key={slot.start}>
@@ -157,7 +152,7 @@ export function SessionTimeline({
                             state.coaches.filter((c) => assigned(c.id).length)
                               .length
                           }
-                          /{session.needed} assigned
+                          /{coachRange(session)} assigned
                         </strong>
                         {!coaches.length && (
                           <p className="small muted">

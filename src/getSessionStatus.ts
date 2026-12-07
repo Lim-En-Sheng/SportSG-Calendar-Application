@@ -1,4 +1,4 @@
-﻿import type { Role, Session, State } from "./model";
+import type { Role, Session, State } from "./model";
 import { isCurrentHeadCoach } from "./headCoaches";
 export function sessionStatus(
   state: State,
@@ -28,11 +28,6 @@ export function sessionStatus(
   if (session.date + "T" + session.end <= now) return "Completed";
   if (assigned) return "Assigned";
   if (role !== "Assistant Coach") return "Scheduled";
-  if (
-    state.availability[coachId]?.includes(session.date) &&
-    state.availabilitySubmissions?.[coachId]?.[session.date.slice(0, 7)] &&
-    (state.availabilitySlots?.[coachId]?.[session.id]?.length ?? 0) > 0
-  )
-    return "Availability submitted";
-  return "Available to apply";
+  // Assistant Coaches only see a status once they are assigned.
+  return "";
 }

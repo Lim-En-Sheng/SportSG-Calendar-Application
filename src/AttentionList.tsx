@@ -1,9 +1,12 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useStore } from "./store";
-import { attentionTasks } from "./attentionTasks";
-export function AttentionList() {
-  const { state, role, coachId, now, userName } = useStore();
-  const tasks = attentionTasks(state, role, coachId, now, userName);
+import { attentionTasks, type AttentionTask } from "./attentionTasks";
+/** Optionally only one kind of task, e.g. a Head Coach's assignments. */
+export function AttentionList({ kind }: { kind?: AttentionTask["kind"] }) {
+  const { state, role, coachId, now, owns } = useStore();
+  const tasks = attentionTasks(state, role, coachId, now, owns).filter(
+    (t) => !kind || t.kind === kind,
+  );
   if (!tasks.length) return null;
   return (
     <section
