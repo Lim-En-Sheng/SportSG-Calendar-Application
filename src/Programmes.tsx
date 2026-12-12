@@ -17,7 +17,10 @@ import {
   sessionRule,
   blockRule,
   blocks,
-  blockRuleText,
+  ruleText,
+  addProgrammeType,
+  canAskToLeave,
+  leaveRequested,
   programmeTypeLabel,
   blockSummary,
   blockWarning,
@@ -37,6 +40,7 @@ import {
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AssignmentEditor } from "./AssignmentEditor";
+import { CantMakeIt } from "./CantMakeIt";
 import { SeasonRoster } from "./SeasonRoster";
 import { AttentionList } from "./AttentionList";
 import { attentionTasks } from "./attentionTasks";
@@ -51,7 +55,6 @@ import {
 } from "./components";
 import { useStore } from "./store";
 import { useHeadCoachNames } from "./useHeadCoachNames";
-import { AddProgrammeType } from "./ProgrammeTypes";
 import type { Coach, ProgrammeType, Session } from "./model";
 
 export function Programmes() {
@@ -64,6 +67,8 @@ export function Programmes() {
   const [showCompleted, setShowCompleted] = useState(false);
   const assistant = role === "Assistant Coach";
   const [detail, setDetail] = useState<Session | null>(null);
+  // Assistant coach asking to be taken off an assigned day.
+  const [leaving, setLeaving] = useState<Session | null>(null);
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState<Session | null>(null);
   const [csvImport, setCsvImport] = useState<CsvImportState | null>(null);
@@ -290,6 +295,20 @@ export function Programmes() {
                           >
                             View details
                           </Button>
+                          {assistant &&
+                            canAskToLeave(state, coachId, s, now) && (
+                              <Button
+                                variant="secondary"
+                                onClick={() => setLeaving(s)}
+                              >
+                                Can&apos;t make it
+                              </Button>
+                            )}
+                          {assistant && leaveRequested(state, coachId, s) && (
+                            <small className="muted">
+                              Change requested · waiting for head coach
+                            </small>
+                          )}
                           {manages(s) && (
                             <>
                               <Button
@@ -343,6 +362,9 @@ export function Programmes() {
             onClose={() => setAssigning(null)}
           />
         </Modal>
+      )}
+      {leaving && (
+        <CantMakeIt session={leaving} onClose={() => setLeaving(null)} />
       )}
       {detail && (
         <Modal title="Session details" onClose={() => setDetail(null)}>
@@ -795,11 +817,29 @@ function ProgrammeEditor({
       .map((s) => s.venue.trim().toLowerCase()),
   );
   // The chosen type, or else the one the name suggests.
-  const type = sessionType(value);
-  // The type's own rule (built-in, or saved with an added type).
-  const typeRule = type
-    ? blockRule({ type, ...sessionRule(type, state) })
-    : null;
+  // Programme type: pick a saved Activity Name or type a new one. Until
+  // touched it follows the type saved on the session, or the one the name suggests.
+  const [typeText, setTypeText] = useState<string | null>(null);
+  const [newLength, setNewLength] = useState(60);
+  const [newRest, setNewRest] = useState(0);
+  const inferred = sessionType(value);
+  const typeInput = typeText ?? programmeTypeLabel(inferred, state);
+  const matchedType = allProgrammeTypes(state).find(
+    (t) => t.label.toLowerCase() === typeInput.trim().toLowerCase(),
+  )?.type;
+  // A name not in the list becomes a new programme type when saved.
+  const newTypeName = typeInput.trim() && !matchedType ? typeInput.trim() : "";
+  const type: ProgrammeType | undefined = newTypeName
+    ? "custom-new"
+    : typeText === null
+      ? inferred
+      : matchedType;
+  // The type's own rule (built-in, an added type's, or the new one being typed).
+  const typeRule = newTypeName
+    ? { length: newLength, rest: newLength ? newRest : 0 }
+    : type
+      ? blockRule({ type, ...sessionRule(type, state) })
+      : null;
   // Per-session override: run straight through without the type's break.
   const [initialNoBreak] = useState(
     () => !!session && session.breakLength === 0 && !!typeRule?.rest,
@@ -807,6 +847,7 @@ function ProgrammeEditor({
   const [noBreak, setNoBreak] = useState(initialNoBreak);
   const unsaved = useUnsavedChanges(
     JSON.stringify(value) !== initialValue ||
+      typeText !== null ||
       noBreak !== initialNoBreak ||
       extraDates.length > 0 ||
       repeatMode !== "none",
@@ -824,13 +865,14 @@ function ProgrammeEditor({
   const typed = {
     ...plain,
     type,
-    ...sessionRule(type, state),
+    ...(newTypeName
+      ? { blockLength: typeRule!.length, breakLength: typeRule!.rest }
+      : sessionRule(type, state)),
     ...(noBreak && typeRule?.rest
       ? { blockLength: typeRule.length, breakLength: 0 }
       : {}),
   };
   const oddWarning = type ? blockWarning(typed) : "";
-  const [addingType, setAddingType] = useState(false);
   function update<K extends keyof typeof value>(
     key: K,
     next: (typeof value)[K],
@@ -939,8 +981,13 @@ function ProgrammeEditor({
                 session ? "Programme updated" : "Programme created",
                 value.title,
                 (s) => {
+                  // A typed new Activity Name is added as a programme type.
+                  const savedType = newTypeName
+                    ? addProgrammeType(s, newTypeName, typeRule!)
+                    : type;
                   const details = {
                     ...typed,
+                    type: savedType,
                     title: value.title.trim(),
                     venue: value.venue.trim(),
                     headCoachName: value.headCoachName?.trim(),
@@ -1114,33 +1161,27 @@ function ProgrammeEditor({
             <div className="stack type-field">
               <label>
                 Programme type *
-                <select
+                <input
                   required
                   disabled={linked}
-                  value={type ?? ""}
-                  onChange={(e) =>
-                    update(
-                      "type",
-                      (e.target.value || undefined) as ProgrammeType,
-                    )
-                  }
-                >
-                  <option value="">Choose type</option>
-                  {allProgrammeTypes(state).map((t) => (
-                    <option key={t.type} value={t.type}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
+                  list="programme-types"
+                  aria-describedby="programme-type-hint"
+                  value={typeInput}
+                  onChange={(e) => setTypeText(e.target.value)}
+                  placeholder="Academy Coaching - Seasonal Programme"
+                />
               </label>
+              <datalist id="programme-types">
+                {allProgrammeTypes(state).map((t) => (
+                  <option key={t.type} value={t.label} />
+                ))}
+              </datalist>
               {!linked && (
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => setAddingType(true)}
-                >
-                  + Add programme type
-                </button>
+                <small id="programme-type-hint" className="muted">
+                  {newTypeName
+                    ? "New programme type: set its blocks below. It will be added to the list."
+                    : "Pick a type or type a new Activity Name."}
+                </small>
               )}
             </div>
             <label>
@@ -1164,9 +1205,37 @@ function ProgrammeEditor({
               />
             </label>
           </div>
+          {newTypeName && !linked && (
+            <div className="two-col new-type-rule">
+              <label>
+                Block length (new type)
+                <select
+                  value={newLength}
+                  onChange={(e) => setNewLength(Number(e.target.value))}
+                >
+                  <option value={60}>1 hour</option>
+                  <option value={90}>1.5 hours</option>
+                  <option value={120}>2 hours</option>
+                  <option value={0}>Whole session as one block</option>
+                </select>
+              </label>
+              <label>
+                Unpaid break between blocks (new type)
+                <select
+                  value={newLength ? newRest : 0}
+                  disabled={!newLength}
+                  onChange={(e) => setNewRest(Number(e.target.value))}
+                >
+                  <option value={0}>No break</option>
+                  <option value={15}>15 minutes</option>
+                  <option value={30}>30 minutes</option>
+                </select>
+              </label>
+            </div>
+          )}
           {type && blockSummary(typed) && (
             <p className="small muted block-preview">
-              {blockRuleText(type, state)}
+              {ruleText(typeRule!)}
               <br />
               {blockSummary(typed)}
             </p>
@@ -1388,12 +1457,6 @@ function ProgrammeEditor({
             </Button>
           </div>
         </form>
-        {addingType && (
-          <AddProgrammeType
-            onClose={() => setAddingType(false)}
-            onAdded={(type) => update("type", type)}
-          />
-        )}
         {askOdd && (
           <Modal
             title="Times don't fit the blocks evenly"

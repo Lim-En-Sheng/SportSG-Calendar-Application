@@ -15,8 +15,8 @@ test("programme type shows the coaching blocks and warns on a short last block",
     .fill("Academy Coaching - Seasonal Programme");
   // The type follows the name until chosen.
   const type = page.getByRole("combobox", { name: "Programme type *" });
-  await expect(type).toHaveValue("seasonal");
-  await type.selectOption({ label: "Academy Coaching - DC Programme" });
+  await expect(type).toHaveValue("Academy Coaching - Seasonal Programme");
+  await type.fill("Academy Coaching - DC Programme");
   await page.getByLabel("Start time *").fill("09:00");
   await page.getByLabel("End time *").fill("12:00");
   await expect(page.locator(".block-preview")).toContainText(
@@ -72,7 +72,7 @@ test("saving times that don't fit the blocks asks for OK first", async ({
   ).toHaveCount(1);
 });
 
-test("Admin adds a new programme type and uses it straight away", async ({
+test("Admin types a new programme type and uses it straight away", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-01T00:00:00Z"));
@@ -83,31 +83,48 @@ test("Admin adds a new programme type and uses it straight away", async ({
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await page.getByRole("link", { name: "Programmes", exact: true }).click();
   await page.getByRole("button", { name: "Add programme" }).click();
-  await page.getByRole("button", { name: "+ Add programme type" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add programme type" });
-  await dialog
-    .getByLabel("Activity Name *")
+  await page
+    .getByRole("combobox", { name: "Head coach *" })
+    .selectOption("Maya Chen");
+  await page
+    .getByLabel("Programme name *", { exact: true })
+    .fill("Adult Group A");
+  await page
+    .getByRole("combobox", { name: "Programme type *" })
     .fill("Academy Coaching - Adult Programme");
-  await dialog.getByLabel("Short name for the colour legend").fill("Adult");
-  await dialog.getByLabel("Block length").selectOption({ label: "2 hours" });
-  await dialog
-    .getByLabel("Unpaid break between blocks")
+  await expect(
+    page.getByText("New programme type: set its blocks"),
+  ).toBeVisible();
+  await page
+    .getByLabel("Block length (new type)")
+    .selectOption({ label: "2 hours" });
+  await page
+    .getByLabel("Unpaid break between blocks (new type)")
     .selectOption({ label: "30 minutes" });
-  await expect(dialog).toContainText(
-    "2-hour blocks with a 30-minute unpaid break between",
-  );
-  await dialog.getByRole("button", { name: "Add programme type" }).click();
-  await expect(dialog).toHaveCount(0);
-  const type = page.getByRole("combobox", { name: "Programme type *" });
-  await expect(type.locator("option:checked")).toHaveText(
-    "Academy Coaching - Adult Programme",
-  );
+  await page.getByLabel("Location *", { exact: true }).fill("Bishan Stadium");
+  await page.getByLabel("Date *", { exact: true }).fill("2026-12-10");
   await page.getByLabel("Start time *").fill("09:00");
   await page.getByLabel("End time *").fill("13:30");
   await expect(page.locator(".block-preview")).toContainText(
+    "2-hour blocks with a 30-minute unpaid break between",
+  );
+  await expect(page.locator(".block-preview")).toContainText(
     "09:00–11:00 · break · 11:30–13:30 = 4 h paid",
   );
-  await expect(page.locator(".programme-legend")).toContainText("Adult");
+  await page.getByRole("button", { name: "Create programme" }).click();
+  await expect(page.getByRole("cell", { name: /^Adult Group A/ })).toHaveCount(
+    1,
+  );
+  await expect(page.locator(".programme-legend")).toContainText(
+    "Academy Coaching - Adult Programme",
+  );
+  // The new type is now in the list for the next programme.
+  await page.getByRole("button", { name: "Add programme" }).click();
+  await expect(
+    page.locator(
+      '#programme-types option[value="Academy Coaching - Adult Programme"]',
+    ),
+  ).toHaveCount(1);
 });
 
 test("a Girls Only session can run straight through without its break", async ({

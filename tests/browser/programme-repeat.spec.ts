@@ -21,7 +21,7 @@ test("Admin repeats a programme every Tuesday for a number of sessions", async (
   ).toBeVisible();
   await page
     .getByRole("combobox", { name: "Programme type *" })
-    .selectOption({ label: "Academy Admin Hours" });
+    .fill("Academy Admin Hours");
   await page.getByLabel("Location *", { exact: true }).fill("Brand new hall");
   await expect(page.getByText("New location: it will be added")).toBeVisible();
   await page.getByLabel("Date *", { exact: true }).fill("2027-01-05");

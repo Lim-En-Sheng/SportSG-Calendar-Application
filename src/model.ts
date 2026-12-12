@@ -354,7 +354,10 @@ export function blockRuleText(
   type: ProgrammeType,
   state?: Pick<State, "programmeTypes">,
 ): string {
-  const { length, rest } = typeInfo(type, state)!;
+  return ruleText(typeInfo(type, state)!);
+}
+/** "1-hour blocks, back to back" for a block length and break, in minutes. */
+export function ruleText({ length, rest }: { length: number; rest: number }) {
   if (!length) return "The whole session is one block, no breaks";
   const size = length === 90 ? "1.5-hour" : `${length / 60}-hour`;
   return rest
@@ -1100,4 +1103,73 @@ export function repeatDates(first: string, repeat: Repeat): string[] {
     if (week % every === 0 && days.has(weekday(ms))) result.push(iso(ms));
   }
   return result;
+}
+
+const TYPE_COLOURS = [
+  "#0f766e",
+  "#b45309",
+  "#7c3aed",
+  "#be123c",
+  "#15803d",
+  "#1d4ed8",
+  "#a16207",
+  "#9d174d",
+];
+/** Add a programme type (Activity Name) to the state; returns its id. */
+export function addProgrammeType(
+  s: State,
+  label: string,
+  rule: { length: number; rest: number },
+): ProgrammeType {
+  const slug =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "type";
+  let type = `custom-${slug}` as ProgrammeType;
+  for (let n = 2; allProgrammeTypes(s).some((t) => t.type === type); n++)
+    type = `custom-${slug}-${n}` as ProgrammeType;
+  const custom = s.programmeTypes ?? [];
+  s.programmeTypes = [
+    ...custom,
+    {
+      type,
+      label,
+      short: label,
+      length: rule.length,
+      rest: rule.length ? rule.rest : 0,
+      colour: TYPE_COLOURS[custom.length % TYPE_COLOURS.length],
+    },
+  ];
+  return type;
+}
+
+/** A coach's active assignment to a session. */
+export const activeAssignment = (state: State, coachId: string, s: Session) =>
+  state.assignments.find(
+    (a) => !a.cancelled && a.sessionId === s.id && a.coachId === coachId,
+  );
+/** The assignment has a change request waiting for the head coach. */
+export const pendingRequest = (state: State, a: Assignment) =>
+  state.requests.some((r) => r.assignmentId === a.id && r.status === "Pending");
+
+/** An assistant coach's upcoming assigned session they can still ask to leave. */
+export function canAskToLeave(
+  state: State,
+  coachId: string,
+  s: Session,
+  now: string,
+) {
+  const a = activeAssignment(state, coachId, s);
+  return (
+    !!a &&
+    !s.cancelled &&
+    `${s.date}T${s.start}` > now &&
+    !pendingRequest(state, a)
+  );
+}
+export function leaveRequested(state: State, coachId: string, s: Session) {
+  const a = activeAssignment(state, coachId, s);
+  return !!a && pendingRequest(state, a);
 }

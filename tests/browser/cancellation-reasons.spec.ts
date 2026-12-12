@@ -50,12 +50,11 @@ test("programme removal retains cancellation history for both coach roles", asyn
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(page.locator("main")).not.toContainText("Cancelled programme");
     await page.goto("/sessions");
+    // With nothing to do the page opens on All sessions, where the
+    // cancelled session is listed with its reason.
     await expect(
-      page.getByText("Cancelled programme", { exact: true }),
-    ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: "Cancelled sessions", exact: true })
-      .click();
+      page.getByRole("tab", { name: "All sessions" }),
+    ).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".session-row")).toContainText(
       "Reason: Cancelled session",
     );

@@ -34,7 +34,7 @@ test("live Singapore clock overrides old demo preferences and drives default dat
     .getByRole("combobox", { name: "Full name / Coach ID" })
     .selectOption("c2");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await page.goto("/timesheet");
+  await page.goto("/sessions?tab=All+sessions");
   await expect(page.locator('input[type="month"]')).toHaveValue("2026-11");
   await page.goto("/");
   await page

@@ -21,7 +21,7 @@ test("Admin adds multiple dates, reuses names and locations, and edits from Prog
     .fill("Basketball training");
   await page
     .getByRole("combobox", { name: "Programme type *" })
-    .selectOption({ label: "Academy Admin Hours" });
+    .fill("Academy Admin Hours");
   await page.getByLabel("Location *", { exact: true }).fill("Bishan Stadium");
   await page.getByLabel("Date *", { exact: true }).fill("2026-12-05");
   await page.getByRole("button", { name: "Add another date" }).click();

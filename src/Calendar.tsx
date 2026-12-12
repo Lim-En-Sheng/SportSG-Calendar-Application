@@ -1,7 +1,7 @@
 import { MonthNavigation } from "./MonthNavigation";
 import { GenerateTimesheet } from "./TimesheetExport";
 import { ChangeRequestTimeline } from "./ChangeRequestTimeline";
-import { AttentionList } from "./AttentionList";
+import { CantMakeIt } from "./CantMakeIt";
 import { SessionStatus } from "./SessionStatus";
 import { AssignmentEditor } from "./AssignmentEditor";
 import { ConfirmOwnAttendance } from "./OwnAttendance";
@@ -34,8 +34,9 @@ import { useStore } from "./store";
 import {
   blocks,
   slotText,
-  assignmentBlocks,
   programmeClass,
+  canAskToLeave,
+  leaveRequested,
   isAvailable,
   attendanceDone,
   sessionConfirmed,
@@ -46,7 +47,7 @@ import {
   reportRows,
   submittedRecord,
 } from "./model";
-import type { Session, Slot } from "./model";
+import type { Session } from "./model";
 
 export function Calendar() {
   const { state, role, coachId, now, owns } = useStore();
@@ -976,20 +977,18 @@ function AvailabilitySlots({
 }
 
 export function Sessions() {
-  const { state, role, coachId, now, commit, owns } = useStore();
+  const { state, role, coachId, now, owns } = useStore();
   const [params, setParams] = useSearchParams();
-  // The open tab lives in the URL, so links (e.g. attention tasks) can open it.
-  // Older links to the Timesheet tab open To confirm.
-  const rawTab =
-    params.get("tab") === "Timesheet" ? "To confirm" : params.get("tab");
-  const tab = [
-    "To confirm",
-    "Completed",
-    "Cancelled sessions",
-    "Pending",
-  ].includes(rawTab ?? "")
-    ? rawTab!
-    : "Assigned";
+  // Two tabs: To do (what still needs you, any month) and All sessions (the
+  // month). The tab lives in the URL so links (e.g. to-do badges) can open it;
+  // older tab names still work.
+  const rawTab = params.get("tab");
+  const askedTab =
+    rawTab === "To do" || rawTab === "To confirm" || rawTab === "Timesheet"
+      ? "To do"
+      : rawTab
+        ? "All sessions"
+        : null;
   // An Assistant Coach confirming hours: ?assignment=<id>, optionally &start=full|partial.
   const confirming = params.get("assignment");
   const confirmingSession = state.sessions.find(
@@ -997,7 +996,7 @@ export function Sessions() {
       s.id === state.assignments.find((a) => a.id === confirming)?.sessionId,
   );
   const confirmStart = params.get("start");
-  const tabParam: Record<string, string> = tab === "Assigned" ? {} : { tab };
+
   const linkedDate = params.get("date"),
     linkedSession = params.get("session");
   const linkedProgramme = state.sessions.find((s) => s.id === linkedSession);
@@ -1026,14 +1025,9 @@ export function Sessions() {
   const isPending = (s: Session) =>
     !!state.availabilitySubmissions?.[coachId]?.[s.date.slice(0, 7)] &&
     isAvailable(state, coachId, s);
-  const [request, setRequest] = useState<string | null>(null);
   const [detail, setDetail] = useState<Session | null>(null);
-  const [reason, setReason] = useState("");
-  const [requestedSlots, setRequestedSlots] = useState<Slot[]>([]);
-  const requestAssignment = state.assignments.find((a) => a.id === request);
-  const requestSession = state.sessions.find(
-    (s) => s.id === requestAssignment?.sessionId,
-  );
+  // Assistant coach asking to be taken off an upcoming day.
+  const [leaving, setLeaving] = useState<Session | null>(null);
   const mine =
     role === "Head Coach"
       ? state.sessions.filter((s) => owns(s))
@@ -1085,44 +1079,37 @@ export function Sessions() {
     if (r.final) return "Matches Head Coach";
     return "Admin reviewing";
   };
+  // What still needs this coach: Head Coaches, attendance to take for a
+  // started session; Assistant Coaches, hours to confirm for a finished one.
+  const needsMe = (s: Session) => {
+    if (s.cancelled || !hasActiveAssignment(s)) return false;
+    if (role === "Head Coach")
+      return (
+        s.date + "T" + s.start <= now &&
+        !sessionConfirmed(state, s.id) &&
+        !attendanceDone(state, s)
+      );
+    return ended(s) && !myHours(s) && canVerify(s, now, state);
+  };
+  const toDo = mine.filter(needsMe);
+  const tab = askedTab ?? (toDo.length ? "To do" : "All sessions");
+  const tabParam: Record<string, string> = { tab };
   const visible = mine.filter((s) => {
-    if (!s.date.startsWith(month)) return false;
     if (linkedDate || linkedSession)
       return (
+        s.date.startsWith(month) &&
         (!linkedDate || s.date === linkedDate) &&
         (!linkedSession || s.id === linkedSession)
       );
-    if (tab === "Cancelled sessions")
-      return (
-        s.cancelled || (hasCancelledAssignment(s) && !hasActiveAssignment(s))
-      );
-    if (s.cancelled) return false;
-    if (tab === "Pending")
-      return (
-        !hasActiveAssignment(s) &&
-        !hasCancelledAssignment(s) &&
-        (role === "Assistant Coach"
-          ? isPending(s)
-          : state.coaches.some((c) => isAvailable(state, c.id, s)))
-      );
-    if (!hasActiveAssignment(s)) return false;
-    // Head Coaches: a started session waits in To confirm until their own and every AC's attendance is recorded.
-    if (role === "Head Coach") {
-      const started = s.date + "T" + s.start <= now;
-      // Once confirmed, a session stays Completed even if something changes later.
-      const done = sessionConfirmed(state, s.id) || attendanceDone(state, s);
-      return tab === "To confirm"
-        ? started && !done
-        : tab === "Completed"
-          ? started && done
-          : !started;
-    }
-    // Assistant Coaches: a finished session waits in To confirm until they confirm their hours.
-    return tab === "To confirm"
-      ? ended(s) && !myHours(s)
-      : tab === "Completed"
-        ? ended(s) && !!myHours(s)
-        : !ended(s);
+    if (tab === "To do") return needsMe(s);
+    if (!s.date.startsWith(month)) return false;
+    // All sessions: assigned, cancelled, and (for coaches) days offered.
+    return (
+      hasActiveAssignment(s) ||
+      hasCancelledAssignment(s) ||
+      s.cancelled ||
+      (role === "Assistant Coach" && isPending(s))
+    );
   });
   // In date order, so sessions group under their week.
   visible.sort(
@@ -1130,7 +1117,6 @@ export function Sessions() {
   );
   const plural = (n: number, word: string) =>
     `${n} ${word}${n === 1 ? "" : "s"}`;
-  const tabLabel = (t: string) => (t === "Assigned" ? "Upcoming" : t);
   // This month at a glance: the timesheet in one line.
   const monthSessions = mine.filter(
     (s) => !s.cancelled && s.date.startsWith(month) && hasActiveAssignment(s),
@@ -1158,25 +1144,19 @@ export function Sessions() {
           return `${plural(done.length, "session")} so far · ${confirmed.length} confirmed · ${paid} h`;
         })();
   const tabs = (
-    <div className="tabs">
-      {(role === "Head Coach"
-        ? ["Assigned", "To confirm", "Completed", "Cancelled sessions"]
-        : [
-            "Assigned",
-            "Pending",
-            "To confirm",
-            "Completed",
-            "Cancelled sessions",
-          ]
-      ).map((t) => (
+    <div className="tabs" role="tablist">
+      {(["To do", "All sessions"] as const).map((t) => (
         <Button
           variant={tab === t ? "primary" : "secondary"}
           key={t}
-          onClick={() => {
-            setParams(t === "Assigned" ? { month } : { month, tab: t });
-          }}
+          role="tab"
+          aria-selected={tab === t}
+          onClick={() => setParams({ month, tab: t })}
         >
-          {tabLabel(t)}
+          {t}
+          {t === "To do" && toDo.length > 0 && (
+            <span className="attention-badge">{toDo.length}</span>
+          )}
         </Button>
       ))}
     </div>
@@ -1192,8 +1172,6 @@ export function Sessions() {
       action={<GenerateTimesheet />}
     />
   );
-  // Head Coaches find their staffing to-dos under Assign coaches.
-  const todo = <AttentionList kind="attendance" />;
   const openConfirm = (s: Session, start: "full" | "partial") =>
     setParams({
       month,
@@ -1204,7 +1182,6 @@ export function Sessions() {
   return (
     <>
       {heading}
-      {todo}
       {(linkedDate || linkedSession) && (
         <Button
           variant="secondary"
@@ -1213,16 +1190,21 @@ export function Sessions() {
           Show all my sessions
         </Button>
       )}
-      <MonthNavigation
-        month={month}
-        onChange={(month) => setParams({ month, ...tabParam })}
-        currentMonth={thisMonth}
-        picker
-      />
-      <p className="card month-total" role="status">
-        <strong>{format(parseISO(month + "-01"), "MMMM")}:</strong> {summary}
-      </p>
       {tabs}
+      {tab === "All sessions" && (
+        <>
+          <MonthNavigation
+            month={month}
+            onChange={(month) => setParams({ month, ...tabParam })}
+            currentMonth={thisMonth}
+            picker
+          />
+          <p className="card month-total" role="status">
+            <strong>{format(parseISO(month + "-01"), "MMMM")}:</strong>{" "}
+            {summary}
+          </p>
+        </>
+      )}
       {confirming && (
         <ConfirmHours
           key={confirming}
@@ -1239,25 +1221,17 @@ export function Sessions() {
         <h2>
           {linkedDate || linkedSession
             ? "Selected sessions"
-            : tab === "Cancelled sessions"
-              ? "Cancelled sessions"
-              : tab === "Pending"
-                ? "Pending sessions"
-                : tab === "To confirm"
-                  ? "Sessions to confirm"
-                  : tab === "Completed"
-                    ? "Completed sessions"
-                    : role === "Head Coach"
-                      ? "Upcoming sessions"
-                      : "My assigned sessions"}
+            : tab === "To do"
+              ? role === "Head Coach"
+                ? "Attendance to take"
+                : "Hours to confirm"
+              : "All my sessions"}
         </h2>
         {!visible.length && (
           <div className="card empty">
-            {tab === "Cancelled sessions"
-              ? "No cancelled sessions."
-              : tab === "To confirm"
-                ? "Nothing to confirm this month."
-                : `No ${tabLabel(tab).toLowerCase()} sessions.`}
+            {tab === "To do"
+              ? "Nothing to do. You're all caught up."
+              : "No sessions this month."}
           </div>
         )}
         {visible.map((s, i) => (
@@ -1274,6 +1248,17 @@ export function Sessions() {
               <div className="grow">
                 <h3>{s.title}</h3>
                 <SessionStatus session={s} />
+                {tab === "All sessions" && needsMe(s) && (
+                  <Badge tone="warning">
+                    {role === "Head Coach"
+                      ? "Attendance to take"
+                      : "To confirm"}
+                  </Badge>
+                )}
+                {role === "Assistant Coach" &&
+                  leaveRequested(state, coachId, s) && (
+                    <Badge>Change requested · waiting for head coach</Badge>
+                  )}
                 <p>
                   {s.start}–{s.end} · {s.venue}
                 </p>
@@ -1355,135 +1340,19 @@ export function Sessions() {
                       Change hours
                     </Button>
                   )}
-                  {tab === "Assigned" &&
-                    state.assignments.some(
-                      (a) =>
-                        !a.cancelled &&
-                        a.sessionId === s.id &&
-                        a.coachId === coachId,
-                    ) && (
-                      <Button
-                        variant="secondary"
-                        disabled={state.requests.some(
-                          (r) =>
-                            r.status === "Pending" &&
-                            r.assignmentId ===
-                              state.assignments.find(
-                                (a) =>
-                                  !a.cancelled &&
-                                  a.sessionId === s.id &&
-                                  a.coachId === coachId,
-                              )?.id,
-                        )}
-                        onClick={() => {
-                          setRequest(
-                            state.assignments.find(
-                              (a) =>
-                                !a.cancelled &&
-                                a.sessionId === s.id &&
-                                a.coachId === coachId,
-                            )!.id,
-                          );
-                          setRequestedSlots(
-                            assignmentBlocks(
-                              state.assignments.find(
-                                (a) =>
-                                  !a.cancelled &&
-                                  a.sessionId === s.id &&
-                                  a.coachId === coachId,
-                              )!,
-                              s,
-                            ),
-                          );
-                          setReason("");
-                        }}
-                      >
-                        Request change
-                      </Button>
-                    )}
+                  {canAskToLeave(state, coachId, s, now) && (
+                    <Button variant="secondary" onClick={() => setLeaving(s)}>
+                      Can&apos;t make it
+                    </Button>
+                  )}
                 </>
               )}
             </div>
           </Fragment>
         ))}
       </section>
-      {request && (
-        <Modal
-          title="Request a session change"
-          onClose={() => setRequest(null)}
-        >
-          <p>
-            Your Head Coach will review your request. Your assignment stays
-            active until it is approved.
-          </p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!reason.trim()) return;
-              if (
-                !(await commit("Change request submitted", reason, (s) => {
-                  s.requests.push({
-                    id: crypto.randomUUID(),
-                    assignmentId: request,
-                    originalSlots: structuredClone(requestAssignment!.slots),
-                    requestedSlots: structuredClone(requestedSlots),
-                    reason: reason.trim(),
-                    status: "Pending",
-                  });
-                }))
-              )
-                return;
-              setRequest(null);
-            }}
-          >
-            {requestSession && (
-              <section className="stack">
-                <h3>Requested time slots</h3>
-                {blocks(requestSession).map((b) => (
-                  <label className="check-line" key={b.start}>
-                    <input
-                      type="checkbox"
-                      checked={requestedSlots.some(
-                        (slot) => slot.start === b.start && slot.end === b.end,
-                      )}
-                      onChange={(e) =>
-                        setRequestedSlots(
-                          e.target.checked
-                            ? [...requestedSlots, b].sort((a, b) =>
-                                a.start.localeCompare(b.start),
-                              )
-                            : requestedSlots.filter(
-                                (slot) => slot.start !== b.start,
-                              ),
-                        )
-                      }
-                    />
-                    {b.start}–{b.end}
-                  </label>
-                ))}
-                <p className="small muted">
-                  Untick all slots if you cannot attend.
-                </p>
-              </section>
-            )}
-            <label>
-              Reason
-              <textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                required
-              />
-            </label>
-            <div className="actions">
-              <Button variant="secondary" onClick={() => setRequest(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!reason.trim()}>
-                Submit request
-              </Button>
-            </div>
-          </form>
-        </Modal>
+      {leaving && (
+        <CantMakeIt session={leaving} onClose={() => setLeaving(null)} />
       )}
       {detail && (
         <Modal title="Session details" onClose={() => setDetail(null)}>
