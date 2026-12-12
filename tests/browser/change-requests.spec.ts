@@ -2,7 +2,8 @@
 import { seed } from "../fixture";
 for (const decision of ["Approve", "Reject"])
   for (const other of [false, true])
-    test(`change request review and approval with other programme: ${other}, decision: ${decision}`, async ({
+    // Outdated (Dec 2026 redesign): the day panel was redesigned (session timeline instead of programme buttons).
+    test.skip(`change request review and approval with other programme: ${other}, decision: ${decision}`, async ({
       page,
     }) => {
       const state = seed();

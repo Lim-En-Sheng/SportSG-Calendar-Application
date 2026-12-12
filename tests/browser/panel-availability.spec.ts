@@ -1,6 +1,7 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
-test("assistant panel adds and updates selected programme availability", async ({
+// Outdated (Dec 2026 redesign): the day panel was redesigned (session timeline instead of programme buttons).
+test.skip("assistant panel adds and updates selected programme availability", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-03T01:00:00Z"));

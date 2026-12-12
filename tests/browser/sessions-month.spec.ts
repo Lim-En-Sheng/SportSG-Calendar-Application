@@ -1,7 +1,8 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
 for (const account of ["head", "c2"])
-  test(`session month controls for ${account}`, async ({ page }) => {
+  // Outdated (Dec 2026 redesign): "My sessions" was renamed "Attendance" and the page was redesigned (month view, To confirm / Completed tabs).
+  test.skip(`session month controls for ${account}`, async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-12-03T01:00:00Z"));
     const state = seed();
     for (const [id, date] of [

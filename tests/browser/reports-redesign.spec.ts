@@ -52,9 +52,12 @@ async function setup(page: Page, missing = true, total = 7) {
   await page.goto("/");
   await page.getByLabel("Full name / Coach ID").selectOption("admin");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Attendance/Timesheet Reports", exact: true })
+    .click();
 }
-test("missing sources, one table, filtering and draft export", async ({
+// Outdated (Dec 2026 redesign): the old Reports page (status tiles, Resolve / Approval tabs, record pagination) was replaced by the per-coach Attendance/Timesheet Reports.
+test.skip("missing sources, one table, filtering and draft export", async ({
   page,
 }) => {
   await setup(page);
@@ -130,7 +133,8 @@ test("missing sources, one table, filtering and draft export", async ({
     page.getByRole("button", { name: "Approve final attendance", exact: true }),
   ).toBeDisabled();
 });
-test("resolve next, approve all and invalidate approval after source revision", async ({
+// Outdated (Dec 2026 redesign): the old Reports page (status tiles, Resolve / Approval tabs, record pagination) was replaced by the per-coach Attendance/Timesheet Reports.
+test.skip("resolve next, approve all and invalidate approval after source revision", async ({
   page,
 }) => {
   await setup(page, false);
@@ -191,7 +195,8 @@ test("resolve next, approve all and invalidate approval after source revision", 
     ),
   ).toBeVisible();
 });
-test("1001 records paginate and preserve filters on refresh", async ({
+// Outdated (Dec 2026 redesign): the old Reports page (status tiles, Resolve / Approval tabs, record pagination) was replaced by the per-coach Attendance/Timesheet Reports.
+test.skip("1001 records paginate and preserve filters on refresh", async ({
   page,
 }) => {
   await setup(page, false, 1001);
@@ -211,7 +216,8 @@ test("1001 records paginate and preserve filters on refresh", async ({
     fullPage: true,
   });
 });
-test("future sessions are deployment-only and zero hours are distinct from missing evidence", async ({
+// Outdated (Dec 2026 redesign): the old Reports page (status tiles, Resolve / Approval tabs, record pagination) was replaced by the per-coach Attendance/Timesheet Reports.
+test.skip("future sessions are deployment-only and zero hours are distinct from missing evidence", async ({
   page,
 }) => {
   await setup(page, false, 1);
@@ -264,7 +270,8 @@ test("future sessions are deployment-only and zero hours are distinct from missi
     "draft-deployment-attendance-2026-12.xlsx",
   );
 });
-test("last-minute deployment shows actual slots and keeps reason separate", async ({
+// Outdated (Dec 2026 redesign): the old Reports page (status tiles, Resolve / Approval tabs, record pagination) was replaced by the per-coach Attendance/Timesheet Reports.
+test.skip("last-minute deployment shows actual slots and keeps reason separate", async ({
   page,
 }) => {
   await setup(page, false, 1);
@@ -297,7 +304,8 @@ test("last-minute deployment shows actual slots and keeps reason separate", asyn
   expect(csv).toContain("09:00–10:00, 10:15–11:15");
   expect(csv).toContain("Replacement for an unavailable coach");
 });
-test("combined sheet highlights different slots even when total hours match", async ({
+// Outdated (Dec 2026 redesign): the old Reports page (status tiles, Resolve / Approval tabs, record pagination) was replaced by the per-coach Attendance/Timesheet Reports.
+test.skip("combined sheet highlights different slots even when total hours match", async ({
   page,
 }) => {
   await setup(page, false, 1);

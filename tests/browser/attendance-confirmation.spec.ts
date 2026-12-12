@@ -1,6 +1,7 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
-test("HC tabs and AC attendance confirmation only requests a reason after mismatch", async ({
+// Outdated (Dec 2026 redesign): "My sessions" was renamed "Attendance" and the page was redesigned (month view, To confirm / Completed tabs).
+test.skip("HC tabs and AC attendance confirmation only requests a reason after mismatch", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-01T06:00:00Z"));

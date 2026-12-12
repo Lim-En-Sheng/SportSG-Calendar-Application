@@ -78,7 +78,10 @@ test("name/ID login authenticates, restores session, ignores demo role spoofing 
   await page.goto("/calendar");
   await expect(page.getByLabel("Full name / SportSync ID")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }),
+    page.getByRole("link", {
+      name: "Attendance/Timesheet Reports",
+      exact: true,
+    }),
   ).toHaveCount(0);
   await page.getByLabel("Full name / SportSync ID").fill("DEMO-c2");
   await page.getByLabel("Password", { exact: true }).fill("wrong");
@@ -91,7 +94,10 @@ test("name/ID login authenticates, restores session, ignores demo role spoofing 
     page.getByRole("link", { name: "My sessions", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Attendance/Timesheet Reports", exact: true }),
+    page.getByRole("link", {
+      name: "Attendance/Timesheet Reports",
+      exact: true,
+    }),
   ).toHaveCount(0);
   await page.reload();
   await expect(

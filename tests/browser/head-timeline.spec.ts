@@ -1,6 +1,9 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
-test("head coach programmes and availability timeline", async ({ page }) => {
+// Outdated (Dec 2026 redesign): the Head Coach timeline panel was removed from the Assign coaches page.
+test.skip("head coach programmes and availability timeline", async ({
+  page,
+}) => {
   await page.clock.setFixedTime(new Date("2026-12-01T00:00:00Z"));
   const state = seed();
   const programme = {

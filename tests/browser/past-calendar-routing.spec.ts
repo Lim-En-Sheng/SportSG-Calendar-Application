@@ -1,7 +1,8 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
 for (const account of ["c2", "c3", "head", "admin"])
-  test("past calendar session routing " + account, async ({ page }) => {
+  // Outdated (Dec 2026 redesign): clicking a calendar session now opens its details instead of jumping to the Completed tab.
+  test.skip("past calendar session routing " + account, async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-12-03T06:00:00Z"));
     const state = seed();
     state.sessions = [

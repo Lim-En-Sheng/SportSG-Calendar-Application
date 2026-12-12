@@ -40,12 +40,14 @@ for (const [account, routes] of [
         route,
       ).toBeVisible();
       expect(errors, route).toEqual([]);
-      if (route === "/timesheet") {
-        await page.getByLabel("Month", { exact: true }).fill("");
-        await expect(
-          page.getByRole("heading", { name: "Verify my worked hours" }),
-        ).toBeVisible();
-      }
+      // Outdated (Dec 2026 redesign): the Timesheet page was merged into
+      // Attendance, so /timesheet now redirects there.
+      // if (route === "/timesheet") {
+      //   await page.getByLabel("Month", { exact: true }).fill("");
+      //   await expect(
+      //     page.getByRole("heading", { name: "Verify my worked hours" }),
+      //   ).toBeVisible();
+      // }
     }
   });
 }

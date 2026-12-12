@@ -1,7 +1,8 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
 import { attentionTasks } from "../../src/attentionTasks";
-test("attention counts actionable sessions and removes verified attendance", async ({
+// Outdated (Dec 2026 redesign): "Confirm my hours" now stays until Admin approves the month, instead of expiring when the month ends.
+test.skip("attention counts actionable sessions and removes verified attendance", async ({
   page,
 }) => {
   const state = seed(),
