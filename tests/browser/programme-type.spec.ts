@@ -109,3 +109,32 @@ test("Admin adds a new programme type and uses it straight away", async ({
   );
   await expect(page.locator(".programme-legend")).toContainText("Adult");
 });
+
+test("a Girls Only session can run straight through without its break", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T00:00:00Z"));
+  await page.goto("/");
+  await page
+    .getByRole("combobox", { name: "Full name / Coach ID" })
+    .selectOption("admin");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByRole("link", { name: "Programmes", exact: true }).click();
+  await page.getByRole("button", { name: "Add programme" }).click();
+  await page
+    .getByLabel("Programme name *", { exact: true })
+    .fill("Academy Coaching - Girls Only Seasonal Programme");
+  await page.getByLabel("Start time *").fill("13:00");
+  await page.getByLabel("End time *").fill("15:00");
+  await expect(page.locator(".block-preview")).toContainText(
+    "13:00–14:00 · break · 14:15–15:00",
+  );
+  await expect(page.getByText("The last block is only 45 min")).toBeVisible();
+  await page
+    .getByRole("checkbox", { name: "No break this session (straight through)" })
+    .check();
+  await expect(page.locator(".block-preview")).toContainText(
+    "13:00–14:00 · 14:00–15:00 = 2 h paid",
+  );
+  await expect(page.getByText("The last block is only")).toHaveCount(0);
+});

@@ -15,6 +15,8 @@ import {
   sessionType,
   allProgrammeTypes,
   sessionRule,
+  blockRule,
+  blocks,
   blockRuleText,
   programmeTypeLabel,
   blockSummary,
@@ -506,6 +508,10 @@ function CsvImportModal({
             Programme. It sets the coaching blocks. Blank means taken from the
             programme name.
           </li>
+          <li>
+            No break: optional. Yes runs that session straight through without
+            the type&apos;s break; blank keeps the usual breaks.
+          </li>
           <li>Level: Beginner, Intermediate or Advanced.</li>
           <li>
             Head coach name: as it appears on the head coach&apos;s account.
@@ -606,6 +612,13 @@ function CsvImportModal({
                       <td>{row.date}</td>
                       <td>
                         {row.start} - {row.end}
+                        {row.breakLength === 0 &&
+                          blockRule({
+                            type: row.type,
+                            ...sessionRule(row.type, storeState),
+                          }).rest > 0 && (
+                            <div className="small muted">No break</div>
+                          )}
                         {blockWarning(row) && (
                           <div className="small notice warning">
                             {blockWarning(row)}
@@ -783,8 +796,18 @@ function ProgrammeEditor({
   );
   // The chosen type, or else the one the name suggests.
   const type = sessionType(value);
+  // The type's own rule (built-in, or saved with an added type).
+  const typeRule = type
+    ? blockRule({ type, ...sessionRule(type, state) })
+    : null;
+  // Per-session override: run straight through without the type's break.
+  const [initialNoBreak] = useState(
+    () => !!session && session.breakLength === 0 && !!typeRule?.rest,
+  );
+  const [noBreak, setNoBreak] = useState(initialNoBreak);
   const unsaved = useUnsavedChanges(
     JSON.stringify(value) !== initialValue ||
+      noBreak !== initialNoBreak ||
       extraDates.length > 0 ||
       repeatMode !== "none",
   );
@@ -793,8 +816,19 @@ function ProgrammeEditor({
   const [askOdd, setAskOdd] = useState(false);
   const oddOk = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
-  // The session as it will be saved, with an added type's own block rule.
-  const typed = { ...value, type, ...sessionRule(type, state) };
+  // The session as it will be saved: the type's rule, an added type's rule
+  // saved on the session, or this session's no-break override.
+  const { blockLength: _oldLength, breakLength: _oldBreak, ...plain } = value;
+  void _oldLength;
+  void _oldBreak;
+  const typed = {
+    ...plain,
+    type,
+    ...sessionRule(type, state),
+    ...(noBreak && typeRule?.rest
+      ? { blockLength: typeRule.length, breakLength: 0 }
+      : {}),
+  };
   const oddWarning = type ? blockWarning(typed) : "";
   const [addingType, setAddingType] = useState(false);
   function update<K extends keyof typeof value>(
@@ -915,8 +949,10 @@ function ProgrammeEditor({
                     const index = s.sessions.findIndex(
                       (entry) => entry.id === session.id,
                     );
-                    if (index >= 0)
+                    if (index >= 0) {
                       s.sessions[index] = { ...details, id: session.id };
+                      moveToNewBlocks(s, s.sessions[index], session);
+                    }
                   } else {
                     for (const date of dates)
                       s.sessions.push({
@@ -1137,6 +1173,16 @@ function ProgrammeEditor({
           )}
           {type && blockWarning(typed) && (
             <p className="small notice warning">{blockWarning(typed)}</p>
+          )}
+          {!!typeRule?.rest && (
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={noBreak}
+                onChange={(e) => setNoBreak(e.target.checked)}
+              />
+              No break this session (straight through)
+            </label>
           )}
           {!session && (
             <fieldset className="stack repeat-box">
@@ -1762,4 +1808,43 @@ function BookedElsewhere({ userName }: { userName: string }) {
       </ul>
     </div>
   );
+}
+
+/** When a session's blocks change (e.g. its break is switched on or off), move
+ * its assignments and attendance marks block by block to the new times. */
+function moveToNewBlocks(
+  s: ReturnType<typeof useStore>["state"],
+  next: Session,
+  previous: Session,
+) {
+  const before = blocks(previous),
+    after = blocks(next);
+  if (
+    before.length !== after.length ||
+    before.every((b, i) => b.start === after[i].start && b.end === after[i].end)
+  )
+    return;
+  const key = (b: { start: string; end: string }) => `${b.start}-${b.end}`;
+  const moved = new Map(before.map((b, i) => [key(b), after[i]]));
+  const records = s.assignments.filter((a) => a.sessionId === next.id);
+  for (const a of records) {
+    a.slots = a.slots.map((slot) => moved.get(key(slot)) ?? slot);
+    // The coach's confirmed hours: current draft and any sent records.
+    for (const record of [
+      s.drafts[a.id],
+      ...s.submissions.map((sub) => sub.records[a.id]),
+    ])
+      if (record?.slots)
+        record.slots = record.slots.map((slot) => moved.get(key(slot)) ?? slot);
+  }
+  for (const id of [...records.map((a) => a.id), `hc:${next.id}`]) {
+    const record = s.attendance[id];
+    if (!record?.marks) continue;
+    record.marks = Object.fromEntries(
+      Object.entries(record.marks).map(([k, mark]) => {
+        const to = moved.get(k);
+        return [to ? key(to) : k, mark];
+      }),
+    );
+  }
 }

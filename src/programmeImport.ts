@@ -4,6 +4,7 @@ import {
   blockRuleText,
   programmeType,
   sessionRule,
+  blockRule,
   toCsv,
 } from "./model";
 export type ImportRow = Omit<Session, "id">;
@@ -17,6 +18,7 @@ export const headers = [
   "Programme type",
   "Start time",
   "End time",
+  "No break",
   "Location",
   "Participant capacity",
   "Coaches needed",
@@ -31,6 +33,7 @@ export const sampleRows: (string | number)[][] = [
     "Academy Coaching - Seasonal Programme",
     "16:15",
     "19:45",
+    "",
     "Heartbeat@Bedok Sport Hall",
     20,
     4,
@@ -43,6 +46,7 @@ export const sampleRows: (string | number)[][] = [
     "Academy Coaching - Seasonal Programme",
     "16:15",
     "19:45",
+    "",
     "Heartbeat@Bedok Sport Hall",
     20,
     4,
@@ -54,7 +58,8 @@ export const sampleRows: (string | number)[][] = [
     "2027-01-09",
     "Academy Coaching - Girls Only Seasonal Programme",
     "13:00",
-    "15:15",
+    "15:00",
+    "Yes",
     "Heartbeat@Bedok Sport Hall",
     20,
     2,
@@ -70,6 +75,7 @@ const keys = [
   "type",
   "start",
   "end",
+  "noBreak",
   "venue",
   "capacity",
   "needed",
@@ -167,7 +173,10 @@ export function parseProgrammeRows(
   );
   const missing = headers.filter(
     (_, i) =>
-      indices[i] < 0 && keys[i] !== "headCoachName" && keys[i] !== "type",
+      indices[i] < 0 &&
+      keys[i] !== "headCoachName" &&
+      keys[i] !== "type" &&
+      keys[i] !== "noBreak",
   );
   if (missing.length)
     return {
@@ -202,8 +211,18 @@ export function parseProgrammeRows(
       ["Beginner", "Intermediate", "Advanced"].find(
         (v) => v.toLowerCase() === typed.toLowerCase(),
       ) ?? "";
+    // "No break": Yes runs the session straight through; blank keeps the type's breaks.
+    const noBreakText = data.noBreak.trim().toLowerCase();
+    const noBreak = ["yes", "y", "true", "1"].includes(noBreakText);
+    const rule = type ? blockRule({ type, ...sessionRule(type, state) }) : null;
     let error = "";
     if (!title) error = "Programme name is required.";
+    else if (
+      noBreakText &&
+      !noBreak &&
+      !["no", "n", "false", "0"].includes(noBreakText)
+    )
+      error = "No break must be Yes, or left blank.";
     else if (!type)
       error = data.type
         ? `Programme type must be an Activity Name: ${typeNames}.`
@@ -243,6 +262,9 @@ export function parseProgrammeRows(
       headCoachName: data.headCoachName || undefined,
       type,
       ...sessionRule(type, state),
+      ...(noBreak && rule?.rest
+        ? { blockLength: rule.length, breakLength: 0 }
+        : {}),
     };
     const signature = JSON.stringify(row);
     if (!error && seen.has(signature))
@@ -293,7 +315,7 @@ export async function templateBlob(): Promise<Blob> {
     backgroundColor: "#163c32",
     textColor: "#ffffff",
   }));
-  const columns = [36, 18, 26, 16, 16, 30, 24, 20, 20, 28].map((width) => ({
+  const columns = [36, 18, 26, 16, 16, 12, 30, 24, 20, 20, 28].map((width) => ({
     width,
   }));
   const instructions = [
@@ -315,6 +337,10 @@ export async function templateBlob(): Promise<Blob> {
       "Participant capacity is the maximum number of participants. Coaches needed is the number of coaches required. Both must be positive whole numbers.",
     ],
     ["5. Level", "Use Beginner, Intermediate or Advanced."],
+    [
+      "No break",
+      "Optional. Put Yes for a session that runs straight through without the programme type's break (e.g. a 2-hour Girls Only session). Leave blank to use the type's usual breaks.",
+    ],
     [
       "Programme type",
       `Use the Activity Name. It sets the coaching blocks: ${PROGRAMME_TYPES.map((t) => `${t.label}: ${blockRuleText(t.type)}`).join(". ")}. If left blank, the type is taken from the programme name.`,
