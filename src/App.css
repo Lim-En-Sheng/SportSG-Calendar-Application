@@ -2595,3 +2595,137 @@ button.login-role:hover {
 .type-field .text-link {
   align-self: flex-start;
 }
+
+/* Attendance: one list of actions per session, and finished months folded. */
+.session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  max-width: 340px;
+}
+@media (max-width: 950px) {
+  .session-actions {
+    max-width: none;
+    width: 100%;
+    justify-content: stretch;
+  }
+  .session-actions > * {
+    flex: 1;
+  }
+}
+.done-month > summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+.done-month[open] > summary {
+  margin-bottom: 12px;
+}
+
+/* Head Coach week plan: seven day columns, each session with its blocks and coaches. */
+.week-plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.week-plan-card .week-range h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.week-plan {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+}
+.week-plan-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+.week-plan-day.today {
+  outline: 2px solid var(--red);
+}
+.week-plan-day h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.week-plan-day h3 span {
+  font-weight: 400;
+  color: var(--slate);
+}
+.week-plan-session {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #e3e6ea;
+  font-size: 13px;
+}
+.week-plan-session[class*="programme-"] {
+  border-left: 5px solid var(--programme-edge);
+}
+.week-plan-title {
+  all: unset;
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.week-plan-title:hover,
+.week-plan-title:focus-visible {
+  text-decoration: underline;
+}
+.week-plan-meta {
+  margin: 0;
+  color: var(--slate);
+}
+.week-plan-blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.week-plan-blocks li {
+  border-top: 1px dashed #e3e6ea;
+  padding-top: 6px;
+}
+.week-plan-time {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.week-plan-coaches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.week-plan-coaches .chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef1f5;
+  font-size: 12px;
+}
+.week-plan-coaches .chip.asked-off {
+  background: #fff4e0;
+  color: #8a5300;
+}
+.week-plan-session .button {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+@media (max-width: 950px) {
+  .week-plan {
+    grid-template-columns: 1fr;
+  }
+  .week-plan-day h3 {
+    font-size: 16px;
+  }
+}

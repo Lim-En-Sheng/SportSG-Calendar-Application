@@ -52,9 +52,6 @@ for (const replacement of [true, false])
       page.locator(".daily-panel").getByText("Cancelled", { exact: true }),
     ).toHaveCount(0);
     await page.goto("/sessions");
-    // Cancelled sessions are listed under All sessions with their reason.
-    await page.getByRole("tab", { name: "All sessions" }).click();
-    await expect(
-      page.getByText(/Reason: Unassigned to the session/),
-    ).toHaveCount(replacement ? 0 : 1);
+    // Attendance lists only days the coach is still assigned to.
+    await expect(page.locator(".session-row")).toHaveCount(0);
   });

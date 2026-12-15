@@ -1,6 +1,6 @@
 ﻿import { test, expect } from "@playwright/test";
 import { seed } from "../../src/model";
-test("programme removal retains cancellation history for both coach roles", async ({
+test("removed programme leaves Attendance for both coach roles", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-03T01:00:00Z"));
@@ -50,27 +50,10 @@ test("programme removal retains cancellation history for both coach roles", asyn
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(page.locator("main")).not.toContainText("Cancelled programme");
     await page.goto("/sessions");
-    // With nothing to do the page opens on All sessions, where the
-    // cancelled session is listed with its reason.
+    // A removed programme leaves Attendance: only assigned days are listed.
     await expect(
-      page.getByRole("tab", { name: "All sessions" }),
-    ).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator(".session-row")).toContainText(
-      "Reason: Cancelled session",
-    );
-    await expect(
-      page.getByRole("link", { name: "Take attendance", exact: true }),
-    ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: "View details", exact: true })
-      .click();
-    await expect(page.getByRole("dialog")).toContainText(
-      "Reason: Cancelled session",
-    );
-    await expect(
-      page
-        .getByRole("dialog")
-        .getByRole("region", { name: "Team session timeline" }),
-    ).toHaveCount(0);
+      page.getByRole("heading", { name: "Coming up" }),
+    ).toBeVisible();
+    await expect(page.locator(".session-row")).toHaveCount(0);
   }
 });
