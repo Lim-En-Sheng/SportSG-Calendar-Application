@@ -1,11 +1,12 @@
 ﻿.top-nav {
-  height: 76px;
+  height: 72px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 64px;
   background: white;
   gap: 24px;
+  border-bottom: 1px solid var(--border);
 }
 .admin-nav {
   background: var(--pale-red);
@@ -22,7 +23,9 @@
   width: 36px;
   height: 36px;
   background: var(--red);
-  border-radius: 12px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
 }
 .top-nav nav {
   display: flex;
@@ -30,13 +33,19 @@
   align-items: center;
 }
 .top-nav nav a {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--slate);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  position: relative;
 }
 .top-nav nav a.active {
   color: var(--red);
+  font-weight: 600;
+  box-shadow: inset 0 -2px currentColor;
 }
 .avatar {
   display: inline-flex;
@@ -57,23 +66,23 @@
 .page {
   max-width: 1600px;
   margin: auto;
-  padding: 40px 64px 48px;
+  padding: 32px 64px 48px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
   min-height: calc(100vh - 140px);
 }
 .page-heading {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 24px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
 }
 .page-heading p {
-  font-size: 15px;
+  font-size: 14px;
   color: var(--slate);
-  margin-top: 6px;
+  margin-top: 4px;
 }
 .row {
   display: flex;
@@ -193,16 +202,17 @@
 }
 .calendar-layout {
   display: grid;
-  grid-template-columns: minmax(0, 820px) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(348px, 1fr);
   align-items: start;
-  gap: 28px;
+  gap: 20px;
 }
 .calendar-card {
-  border-radius: 16px;
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  box-shadow: 0 4px 16px #18181b14;
+  box-shadow: 0 2px 6px #18181b14;
+  padding: 20px;
 }
 .calendar-card h2 {
   font-size: 22px;
@@ -289,9 +299,9 @@
 }
 .daily-panel {
   min-width: 0;
-  min-height: 742px;
-  border-radius: 16px;
-  box-shadow: 0 4px 16px #18181b14;
+  min-height: 0;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px #18181b14;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -524,7 +534,7 @@ table {
   line-height: 1.5;
 }
 th {
-  font-weight: 500;
+  font-weight: 600;
   font-size: 12px;
   background: var(--canvas);
   color: var(--slate);
@@ -532,10 +542,11 @@ th {
   top: 0;
   z-index: 1;
   white-space: nowrap;
+  letter-spacing: 0.02em;
 }
 th,
 td {
-  padding: 16px 12px;
+  padding: 13px 12px;
   vertical-align: middle;
 }
 td p {
@@ -1004,22 +1015,22 @@ textarea {
   padding: 32px 20px;
 }
 .login-card {
-  width: 560px;
+  width: 480px;
   max-width: 100%;
-  padding: 48px 47px 40px;
+  padding: 36px;
   border: 1px solid var(--border);
-  border-radius: 20px;
-  box-shadow: 0 8px 24px rgba(24, 24, 27, 0.1);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(24, 24, 27, 0.1);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 18px;
+  align-items: stretch;
+  gap: 16px;
 }
 .login-card h1 {
-  font-size: 30px;
+  font-size: 28px;
   line-height: 38px;
-  letter-spacing: normal;
-  text-align: center;
+  letter-spacing: -0.6px;
+  text-align: left;
 }
 .login-divider {
   height: 1px;
@@ -1103,10 +1114,11 @@ button.login-role:hover {
 }
 .login-note {
   width: 100%;
-  min-height: 36px;
+  min-height: 0;
   font-size: 12px;
   line-height: 18px;
   color: var(--muted);
+  text-align: center;
 }
 .profile-summary {
   display: flex;
@@ -1134,12 +1146,13 @@ button.login-role:hover {
 .login-subtitle {
   color: var(--muted);
   font-size: 14px;
+  margin-top: -12px;
 }
 .login-form {
   display: flex;
   flex-direction: column;
   width: 100%;
-  gap: 10px;
+  gap: 8px;
 }
 .login-form label {
   font-size: 14px;
@@ -1152,10 +1165,10 @@ button.login-role:hover {
   height: 48px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: white;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 16px;
 }
 .login-form input:disabled {
   background: #f4f4f5;
@@ -1175,6 +1188,7 @@ button.login-role:hover {
 .login-form .button {
   width: 100%;
   margin-top: 4px;
+  min-height: 48px;
 }
 .availability-summary.availability-pending {
   background: var(--warning-tint);
@@ -1295,19 +1309,19 @@ button.login-role:hover {
   align-items: flex-start;
   padding: 0;
   background: white;
-  min-height: 150px;
+  min-height: clamp(116px, 9vw, 144px);
 }
 .calendar-cell > .day strong {
   position: absolute;
   top: 0;
   left: 0;
-  width: 48px;
-  height: 48px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   display: grid;
   place-items: center;
   text-align: center;
-  border-radius: 0 0 12px 0;
+  border-radius: 0 0 9px 0;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: var(--date-fill, white);
@@ -1316,8 +1330,8 @@ button.login-role:hover {
   display: none;
 }
 .calendar-event-links {
-  top: 55px;
-  bottom: 8px;
+  top: 44px;
+  bottom: 6px;
   left: 8px;
   right: 8px;
   max-height: none;
@@ -1390,7 +1404,7 @@ button.login-role:hover {
 }
 .session-timeline {
   display: grid;
-  gap: 24px;
+  gap: 16px;
   min-width: 0;
 }
 .session-timeline section + section {
@@ -1479,6 +1493,8 @@ button.login-role:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
 }
 .timeline-date-navigation h2 {
   margin: 0;
@@ -1488,7 +1504,9 @@ button.login-role:hover {
 .timeline-date-navigation button {
   flex-shrink: 0;
   font-size: 24px;
-  padding: 6px 12px;
+  padding: 6px;
+  width: 44px;
+  line-height: 1;
 }
 .report-summary {
   display: grid;
@@ -2255,6 +2273,8 @@ button.login-role:hover {
 .month-navigation-controls > .button {
   min-height: 44px;
   padding: 8px;
+  font-size: 24px;
+  line-height: 1;
 }
 .month-navigation-picker input {
   width: 100%;
@@ -2728,4 +2748,52 @@ button.login-role:hover {
   .week-plan-day h3 {
     font-size: 16px;
   }
+}
+
+/* The calendar mark uses the existing brand tile and header palette. */
+.brand-mark::before {
+  content: "";
+  width: 18px;
+  height: 16px;
+  border: 2px solid white;
+  border-radius: 3px;
+  background: linear-gradient(white, white) 0 4px / 100% 2px no-repeat;
+}
+.desktop-month-view > br,
+.desktop-month-view > p > br { display: none; }
+.desktop-month-view .month-navigation { justify-content: center; }
+.desktop-month-view .weekdays { margin-bottom: 10px; }
+.desktop-month-view > p { margin-top: 12px; }
+.daily-panel .empty { padding: 16px 0 8px; }
+.daily-panel .empty-actions .button { width: 100%; }
+.daily-panel .empty > .button { width: 100%; }
+.daily-panel .actions > .button { flex: 1 1 148px; white-space: normal; }
+.daily-panel h3, .session-row h3, .modal h2 { overflow-wrap: anywhere; }
+.timeline-time, .week-day-number, table { font-variant-numeric: tabular-nums; }
+.page-heading > *, .session-row > .grow, .session-timeline > section { min-width: 0; }
+.page-heading p, .login-field-help { text-wrap: pretty; }
+.page-heading a, .calendar-card p a { text-underline-offset: 3px; }
+.calendar-card p a { text-decoration: underline; }
+@media (max-width: 950px) {
+  .top-nav { gap: 8px; padding-block: 12px 0; }
+  .top-nav nav { padding-block: 0; gap: 20px; }
+  .top-nav nav a { flex-shrink: 0; }
+  .week-day-buttons { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week-day-button { min-width: 0; padding-inline: 2px; }
+  .calendar-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 600px) {
+  .page { gap: 16px; padding-top: 20px; }
+  .page-heading { gap: 12px; }
+  .page-heading > .row { width: 100%; }
+  .page-heading > .row > .button { flex: 1 1 128px; white-space: normal; padding-inline: 10px; }
+  .modal h2 { font-size: 20px; }
+  .modal .actions > .button, .session-actions > .button { white-space: normal; }
+  .week-nav { flex-wrap: wrap; gap: 8px; }
+  .week-range { flex-basis: 100%; justify-content: space-between; }
+  .week-range > .button { padding-inline: 10px; min-width: 40px; }
+  .week-range-text { white-space: normal; text-align: center; }
+  .login-page { padding: 16px; }
+  .login-card { padding: 24px 20px; }
+  .daily-panel .timeline-date-navigation { gap: 8px; padding-bottom: 12px; }
 }

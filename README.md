@@ -14,6 +14,7 @@ A coaching operations web application that brings programme scheduling, coach as
 
 
 
+
 ## ✨ What you can do
 
 Coach Calendar supports three roles, each with a distinct part in planning and verifying coaching work.
